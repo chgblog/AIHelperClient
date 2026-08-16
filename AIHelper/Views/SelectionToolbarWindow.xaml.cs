@@ -1,0 +1,222 @@
+// Copyright (C) 2026 chgblog
+// SPDX-License-Identifier: GPL-3.0
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using System.Windows.Shapes;
+using AIHelper.Models;
+using AIHelper.Services;
+
+namespace AIHelper.Views
+{
+    public partial class SelectionToolbarWindow : Window
+    {
+        private string _selectedText;
+        private List<ActionItem> _actions;
+        private DispatcherTimer _autoHideTimer;
+        private Point _currentScreenPos;
+        private bool _isExpanded;
+        private int _autoHideSeconds = 3;
+        private const int MaxInitialActions = 5;
+
+        public event Action<ActionItem, string> ActionRequested;
+
+        public SelectionToolbarWindow()
+        {
+            InitializeComponent();
+
+            _autoHideTimer = new DispatcherTimer();
+            _autoHideTimer.Interval = TimeSpan.FromSeconds(_autoHideSeconds);
+            _autoHideTimer.Tick += (s, e) => HideToolbar();
+        }
+
+        /// <summary>
+        /// 显示工具条
+        /// </summary>
+        /// <param name="text">选中的文字</param>
+        /// <param name="screenPos">鼠标屏幕坐标</param>
+        /// <param name="actions">可用操作列表</param>
+        /// <param name="autoHideSeconds">自动消失秒数</param>
+        public void ShowAt(string text, System.Windows.Point screenPos, List<ActionItem> actions, int autoHideSeconds = 3)
+        {
+            _autoHideSeconds = autoHideSeconds > 0 ? autoHideSeconds : 3;
+            _selectedText = text;
+            _actions = actions?.OrderBy(a => a.SortOrder).ToList();
+            _currentScreenPos = screenPos;
+            _isExpanded = false;
+
+            BuildButtons();
+            PositionWindow(_currentScreenPos);
+            
+            this.Show();
+            _autoHideTimer.Interval = TimeSpan.FromSeconds(_autoHideSeconds);
+            StartAutoHideTimer();
+            PlayShowAnimation();
+        }
+
+        /// <summary>
+        /// 隐藏工具条
+        /// </summary>
+        public void HideToolbar()
+        {
+            StopAutoHideTimer();
+            PlayHideAnimation(() => this.Hide());
+        }
+
+        private void BuildButtons()
+        {
+            buttonPanel.Children.Clear();
+            if (_actions == null || _actions.Count == 0) return;
+
+            bool isFirst = true;
+            bool hasMore = _actions.Count > MaxInitialActions && !_isExpanded;
+            var displayActions = hasMore ? _actions.Take(MaxInitialActions) : _actions;
+
+            foreach (var action in displayActions)
+            {
+                if (!isFirst)
+                {
+                    var sep = new Rectangle { Style = (Style)FindResource("SeparatorStyle") };
+                    buttonPanel.Children.Add(sep);
+                }
+
+                var btn = new Button
+                {
+                    Content = (string.IsNullOrEmpty(action.Icon) ? "" : action.Icon + " ") + action.Name,
+                    Tag = action,
+                    Style = (Style)FindResource("ToolbarButtonStyle")
+                };
+
+                btn.Click += (s, e) => {
+                    ActionRequested?.Invoke(action, _selectedText);
+                    HideToolbar();
+                };
+
+                buttonPanel.Children.Add(btn);
+                isFirst = false;
+            }
+
+            if (hasMore)
+            {
+                var sep = new Rectangle { Style = (Style)FindResource("SeparatorStyle") };
+                buttonPanel.Children.Add(sep);
+
+                string moreText = "更多 ▾";
+
+                var moreBtn = new Button
+                {
+                    Content = moreText,
+                    Style = (Style)FindResource("ToolbarButtonStyle")
+                };
+
+                moreBtn.Click += (s, e) => {
+                    _isExpanded = true;
+                    BuildButtons();
+                    PositionWindow(_currentScreenPos);
+                    _autoHideTimer.Interval = TimeSpan.FromSeconds(_autoHideSeconds);
+                    StartAutoHideTimer();
+                };
+
+                buttonPanel.Children.Add(moreBtn);
+            }
+        }
+
+        private void PositionWindow(System.Windows.Point screenPos)
+        {
+            // Measure actual size before showing
+            this.UpdateLayout();
+
+            // Handle DPI scaling
+            double dpiScaleX = 1.0;
+            double dpiScaleY = 1.0;
+
+            var source = PresentationSource.FromVisual(this);
+            if (source != null && source.CompositionTarget != null)
+            {
+                dpiScaleX = source.CompositionTarget.TransformFromDevice.M11;
+                dpiScaleY = source.CompositionTarget.TransformFromDevice.M22;
+            }
+
+            // Center horizontally above the cursor position
+            double x = (screenPos.X * dpiScaleX) - (this.ActualWidth / 2.0);
+            double y = (screenPos.Y * dpiScaleY) - this.ActualHeight - 10;
+
+            var screenBounds = SystemParameters.WorkArea;
+
+            // Bounds adjustment
+            if (y < screenBounds.Top) y = screenPos.Y * dpiScaleY + 20;
+            if (x + this.ActualWidth > screenBounds.Right) x = screenBounds.Right - this.ActualWidth;
+            if (x < screenBounds.Left) x = screenBounds.Left;
+
+            this.Left = x;
+            this.Top = y;
+        }
+
+        private void PlayShowAnimation()
+        {
+            var sb = new Storyboard();
+
+            var opacityAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150))
+            {
+                EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut }
+            };
+            Storyboard.SetTarget(opacityAnim, this);
+            Storyboard.SetTargetProperty(opacityAnim, new PropertyPath(Window.OpacityProperty));
+
+            var scaleXAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150))
+            {
+                EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut }
+            };
+            Storyboard.SetTarget(scaleXAnim, WindowScale);
+            Storyboard.SetTargetProperty(scaleXAnim, new PropertyPath(ScaleTransform.ScaleXProperty));
+
+            var scaleYAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150))
+            {
+                EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut }
+            };
+            Storyboard.SetTarget(scaleYAnim, WindowScale);
+            Storyboard.SetTargetProperty(scaleYAnim, new PropertyPath(ScaleTransform.ScaleYProperty));
+
+            sb.Children.Add(opacityAnim);
+            sb.Children.Add(scaleXAnim);
+            sb.Children.Add(scaleYAnim);
+
+            sb.Begin();
+        }
+
+        private void PlayHideAnimation(Action onCompleted)
+        {
+            var opacityAnim = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(100));
+            opacityAnim.Completed += (s, e) => onCompleted?.Invoke();
+            this.BeginAnimation(Window.OpacityProperty, opacityAnim);
+        }
+
+        private void StartAutoHideTimer()
+        {
+            _autoHideTimer.Stop();
+            _autoHideTimer.Start();
+        }
+
+        private void StopAutoHideTimer()
+        {
+            _autoHideTimer.Stop();
+        }
+
+        private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            StopAutoHideTimer();
+        }
+
+        private void Window_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            _autoHideTimer.Interval = TimeSpan.FromSeconds(_autoHideSeconds);
+            StartAutoHideTimer();
+        }
+    }
+}
+
