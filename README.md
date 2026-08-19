@@ -2,6 +2,17 @@
 
 这是一款轻量高效的 Windows 桌面级 AI 效率工具。支持接入 OpenAI 等多平台模型，具备全局快捷键与划词悬浮工具栏。内置翻译、解释、摘要、润色与语法检查等预设动作，支持自定义 Prompt 与流式 Markdown 实时渲染，助您在任意应用中实现沉浸、无缝的 AI 交互体验。
 
+<img width="760" height="820" alt="image" src="https://github.com/user-attachments/assets/7c5bb211-f851-4dee-a0c0-92b9f176959c" />
+
+<img width="666" height="673" alt="image" src="https://github.com/user-attachments/assets/0d6cff10-7729-4b25-a0cd-49cf02fba558" />
+
+<img width="415" height="79" alt="image" src="https://github.com/user-attachments/assets/e35356bd-21da-4c92-b24a-e42585ff583f" />
+
+<img width="806" height="633" alt="image" src="https://github.com/user-attachments/assets/1d184e4b-43ab-4d19-81ae-90568f1df284" />
+
+<img width="806" height="633" alt="image" src="https://github.com/user-attachments/assets/d058ec83-2dcc-4bb5-8e35-df8a97a711eb" />
+
+
 ## 功能
 
 - 提供商管理：名称、协议、`Base URL`、API Key 和多个模型，可设置当前提供商并测试连接。
