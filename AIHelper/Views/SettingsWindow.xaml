@@ -1,42 +1,41 @@
 <Window x:Class="AIHelper.Views.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="设置" Width="600" Height="500" MinWidth="560" MinHeight="460"
+        Title="AIHelper 设置" Width="820" Height="640" MinWidth="700" MinHeight="540"
         WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackground}"
         Foreground="{StaticResource AppForeground}" Icon="/icon.ico" WindowStyle="ToolWindow">
-    <Grid Margin="10">
+    <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TabControl x:Name="tabControl" Background="{StaticResource PanelBackground}" BorderBrush="{StaticResource AppBorder}">
-            <TabItem Header="常规设置">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="15">
-                        <TextBlock Text="常规选项" FontWeight="Bold" Margin="0,0,0,10"/>
-                        <CheckBox x:Name="chkShowOnStartup" Content="启动后显示主窗口" Margin="0,0,0,10"/>
-                        <TextBlock Text="勾选后启动程序自动显示主窗口；未勾选则隐藏在系统托盘运行"
-                                   Margin="20,0,0,12" Foreground="{StaticResource MutedForeground}" FontSize="12" TextWrapping="Wrap"/>
-                        <CheckBox x:Name="chkAutoStart" Content="开机自动启动" Margin="0,0,0,4"/>
-                        <TextBlock Text="勾选后，Windows 登录时将自动在后台运行 AIHelper"
-                                   Margin="20,0,0,12" Foreground="{StaticResource MutedForeground}" FontSize="12" TextWrapping="Wrap"/>
+        <TabControl x:Name="tabControl" Background="{StaticResource PanelBackground}" BorderBrush="{StaticResource AppBorder}"
+                    BorderThickness="1">
+            <!-- Tab 1: 常规 -->
+            <TabItem Header="⚙️ 常规">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20">
+                    <StackPanel MaxWidth="680" HorizontalAlignment="Left">
+                        <TextBlock Text="启动与窗口行为" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AppAccent}" Margin="0,0,0,14"/>
+                        <CheckBox x:Name="chkShowOnStartup" Content="启动后自动显示主窗口" Margin="0,0,0,14"/>
+                        <CheckBox x:Name="chkAutoStart" Content="随 Windows 开机自动启动" Margin="0,0,0,24"/>
 
-                        <TextBlock Text="动作面板快捷键" FontWeight="Bold" Margin="0,0,0,8"/>
-                        <TextBox x:Name="txtPanelHotkey" Width="230" HorizontalAlignment="Left" IsReadOnly="True"
-                                 PreviewKeyDown="TxtPanelHotkey_PreviewKeyDown" ToolTip="单击后按下新的组合键"/>
+                        <TextBlock Text="动作面板全局快捷键" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AppAccent}" Margin="0,0,0,8"/>
+                        <TextBlock Text="点击输入框后，按下新的组合键（如 Alt + Space）" Foreground="{StaticResource MutedForeground}" FontSize="12" Margin="0,0,0,8"/>
+                        <TextBox x:Name="txtPanelHotkey" Width="260" HorizontalAlignment="Left" IsReadOnly="True"
+                                 PreviewKeyDown="TxtPanelHotkey_PreviewKeyDown" Cursor="Hand" Margin="0,0,0,24"/>
 
-                        <Border Height="1" Background="{StaticResource AppBorder}" Margin="0,15,0,15"/>
-                        <TextBlock Text="网络代理设置" FontWeight="Bold" Margin="0,0,0,8"/>
-                        <TextBox x:Name="txtProxy" ToolTip="留空表示使用系统网络；支持 HTTP/HTTPS/SOCKS 代理地址"/>
-                        <TextBlock Text="留空则自动使用 Windows 系统代理。支持 HTTP、HTTPS 和 SOCKS 代理地址。"
-                                   Margin="0,5,0,0" Foreground="{StaticResource MutedForeground}" FontSize="12" TextWrapping="Wrap"/>
+                        <TextBlock Text="网络代理设置" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AppAccent}" Margin="0,0,0,8"/>
+                        <TextBlock Text="留空使用系统网络；支持 HTTP / HTTPS 代理地址（例如 http://127.0.0.1:7890）"
+                                   Foreground="{StaticResource MutedForeground}" FontSize="12" Margin="0,0,0,8"/>
+                        <TextBox x:Name="txtProxy" Width="420" HorizontalAlignment="Left"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="提供商管理">
-                <Grid Margin="12">
+            <!-- Tab 2: 提供商 -->
+            <TabItem Header="🌐 模型提供商">
+                <Grid Margin="16">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
@@ -44,30 +43,30 @@
                     <DataGrid x:Name="dgProviders" AutoGenerateColumns="False" IsReadOnly="True"
                               SelectionMode="Single" CanUserAddRows="False" HeadersVisibility="Column">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="当前" Width="54">
+                            <DataGridTemplateColumn Header="生效" Width="54">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <RadioButton IsChecked="{Binding IsActive}" HorizontalAlignment="Center"
-                                                     Click="ProviderActive_Click"/>
+                                                     VerticalAlignment="Center" Click="ProviderActive_Click"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="140"/>
-                            <DataGridTextColumn Header="协议" Binding="{Binding Protocol}" Width="90"/>
+                            <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="160"/>
                             <DataGridTextColumn Header="Base URL" Binding="{Binding BaseUrl}" Width="*"/>
-                            <DataGridTextColumn Header="模型" Binding="{Binding Model}" Width="150"/>
+                            <DataGridTextColumn Header="模型标识" Binding="{Binding Model}" Width="180"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-                        <Button Content="添加" Click="BtnAddProvider_Click" Margin="0,0,8,0"/>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                        <Button Content="＋ 添加提供商" Click="BtnAddProvider_Click" Margin="0,0,8,0" Style="{StaticResource AccentButton}"/>
                         <Button Content="编辑" Click="BtnEditProvider_Click" Margin="0,0,8,0"/>
-                        <Button Content="删除" Click="BtnDeleteProvider_Click"/>
+                        <Button Content="删除" Click="BtnDeleteProvider_Click" Style="{StaticResource DangerButton}"/>
                     </StackPanel>
                 </Grid>
             </TabItem>
 
-            <TabItem Header="操作管理">
-                <Grid Margin="12">
+            <!-- Tab 3: 快捷动作 -->
+            <TabItem Header="⚡ 快捷动作">
+                <Grid Margin="16">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
@@ -75,58 +74,62 @@
                     <DataGrid x:Name="dgActions" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
                               CanUserAddRows="False" HeadersVisibility="Column">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="顺序" Binding="{Binding SortOrder}" Width="58"/>
-                            <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="130"/>
-                            <DataGridTextColumn Header="快捷键修饰键" Binding="{Binding HotkeyModifiers}" Width="115"/>
+                            <DataGridTextColumn Header="序号" Binding="{Binding SortOrder}" Width="54"/>
+                            <DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="140"/>
+                            <DataGridTextColumn Header="修饰键" Binding="{Binding HotkeyModifiers}" Width="110"/>
                             <DataGridTextColumn Header="按键" Binding="{Binding HotkeyKey}" Width="65"/>
-                            <DataGridTextColumn Header="提示词" Binding="{Binding Prompt}" Width="*"/>
+                            <DataGridTextColumn Header="提示词模板" Binding="{Binding Prompt}" Width="*"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <Grid Grid.Row="1" Margin="0,10,0,0">
+                    <Grid Grid.Row="1" Margin="0,14,0,0">
                         <StackPanel Orientation="Horizontal">
-                            <Button Content="上移" Click="BtnMoveUp_Click" Margin="0,0,8,0"/>
-                            <Button Content="下移" Click="BtnMoveDown_Click"/>
+                            <Button Content="↑ 上移" Click="BtnMoveUp_Click" Margin="0,0,8,0"/>
+                            <Button Content="↓ 下移" Click="BtnMoveDown_Click"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="添加" Click="BtnAddAction_Click" Margin="0,0,8,0"/>
+                            <Button Content="＋ 添加动作" Click="BtnAddAction_Click" Margin="0,0,8,0" Style="{StaticResource AccentButton}"/>
                             <Button Content="编辑" Click="BtnEditAction_Click" Margin="0,0,8,0"/>
-                            <Button Content="删除" Click="BtnDeleteAction_Click"/>
+                            <Button Content="删除" Click="BtnDeleteAction_Click" Style="{StaticResource DangerButton}"/>
                         </StackPanel>
                     </Grid>
                 </Grid>
             </TabItem>
 
-            <TabItem Header="划词设置">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="18">
-                        <CheckBox x:Name="chkSelectionToolbar" Content="启用全局划词工具条" Margin="0,0,0,12"
+            <!-- Tab 4: 划词工具条 -->
+            <TabItem Header="🖱️ 划词工具条">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20">
+                    <StackPanel MaxWidth="680" HorizontalAlignment="Left">
+                        <TextBlock Text="全局划选悬浮工具条" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AppAccent}" Margin="0,0,0,14"/>
+                        <CheckBox x:Name="chkSelectionToolbar" Content="启用全局划词弹出悬浮工具条" Margin="0,0,0,14"
                                   Click="SelectionSettingChanged"/>
-                        <CheckBox x:Name="chkClipboardEnhancement" Content="无法通过辅助功能读取时，尝试用剪贴板获取选中文字"
-                                  Margin="22,0,0,20"/>
+                        <CheckBox x:Name="chkClipboardEnhancement" Content="无法通过 UI 自动化读取选中文本时，尝试剪贴板增强模式"
+                                  Margin="26,0,0,24"/>
 
-                        <TextBlock Text="应用范围" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                        <ComboBox x:Name="cmbScope" Width="210" HorizontalAlignment="Left" SelectionChanged="Scope_SelectionChanged">
-                            <ComboBoxItem Content="全部应用"/>
-                            <ComboBoxItem Content="仅指定应用"/>
+                        <TextBlock Text="生效应用范围" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AppAccent}" Margin="0,0,0,8"/>
+                        <ComboBox x:Name="cmbScope" Width="220" HorizontalAlignment="Left" SelectionChanged="Scope_SelectionChanged"
+                                  Margin="0,0,0,10">
+                            <ComboBoxItem Content="全部应用生效"/>
+                            <ComboBoxItem Content="仅在指定应用生效"/>
                             <ComboBoxItem Content="排除指定应用"/>
                         </ComboBox>
-                        <TextBox x:Name="txtScopeApps" Height="100" Margin="0,10,0,0" AcceptsReturn="True"
+                        <TextBox x:Name="txtScopeApps" Height="100" Width="440" HorizontalAlignment="Left" AcceptsReturn="True"
                                  TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                                 ToolTip="每行填写一个进程名，例如 notepad.exe"/>
+                                 ToolTip="每行填写一个进程名，例如 notepad.exe 或 code.exe" Margin="0,0,0,20"/>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
-                            <TextBlock Text="自动隐藏" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                            <TextBox x:Name="txtAutoHideSeconds" Width="55"/>
-                            <TextBlock Text="秒" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{StaticResource MutedForeground}"/>
+                        <TextBlock Text="自动隐藏延时" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AppAccent}" Margin="0,0,0,8"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="txtAutoHideSeconds" Width="60" HorizontalContentAlignment="Center"/>
+                            <TextBlock Text="秒（无操作后自动消失）" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{StaticResource MutedForeground}"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
         </TabControl>
 
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button Content="取消" Width="84" Margin="0,0,8,0" Click="BtnCancel_Click"/>
-            <Button Content="保存设置" Width="100" Style="{StaticResource AccentButton}" Click="BtnSave_Click"/>
+        <!-- Bottom Dialog Buttons -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="取消" Width="84" Margin="0,0,10,0" Click="BtnCancel_Click"/>
+            <Button Content="保存配置" Width="104" Style="{StaticResource AccentButton}" Click="BtnSave_Click"/>
         </StackPanel>
     </Grid>
 </Window>

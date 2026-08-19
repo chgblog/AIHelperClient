@@ -3,6 +3,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 
 namespace AIHelper.Services
@@ -46,6 +47,60 @@ namespace AIHelper.Services
                 }
             }
             return string.Empty;
+        }
+
+        public static async Task<string> GetTextAsync(CancellationToken cancellationToken = default(CancellationToken))
+        {
+            const int maxRetries = 5;
+            const int delayMs = 50;
+
+            for (var i = 0; i < maxRetries; i++)
+            {
+                try
+                {
+                    if (Clipboard.ContainsText()) return Clipboard.GetText();
+                    return string.Empty;
+                }
+                catch (COMException)
+                {
+                    if (i == maxRetries - 1) return string.Empty;
+                    await Task.Delay(delayMs, cancellationToken).ConfigureAwait(true);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Error accessing clipboard: {ex.Message}");
+                    return string.Empty;
+                }
+            }
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// Sets text to clipboard with retry mechanism
+        /// </summary>
+        public static void SetText(string text)
+        {
+            if (text == null) text = string.Empty;
+            const int maxRetries = 5;
+            const int delayMs = 50;
+
+            for (int i = 0; i < maxRetries; i++)
+            {
+                try
+                {
+                    Clipboard.SetDataObject(text, true);
+                    return;
+                }
+                catch (COMException)
+                {
+                    if (i == maxRetries - 1) return;
+                    Thread.Sleep(delayMs);
+                }
+                catch
+                {
+                    return;
+                }
+            }
         }
     }
 }

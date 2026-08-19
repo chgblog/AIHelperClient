@@ -156,6 +156,7 @@ namespace AIHelper.Services
                         if (processId != (uint)_currentProcessId && IsProcessInScope(processId))
                         {
                             _debounceCts?.Cancel();
+                            _debounceCts?.Dispose();
                             _debounceCts = new CancellationTokenSource();
                             var token = _debounceCts.Token;
                             int delayMs = isMultiClickSelection ? 150 : 250;

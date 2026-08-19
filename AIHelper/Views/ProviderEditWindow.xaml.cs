@@ -67,7 +67,11 @@ namespace AIHelper.Views
         {
             if (requireModel && string.IsNullOrWhiteSpace(provider.Name)) return "名称不能为空。";
             if (!Uri.TryCreate(provider.BaseUrl, UriKind.Absolute, out var uri) ||
-                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return "Base URL 必须是有效的 HTTP 或 HTTPS 地址。";
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                !string.IsNullOrEmpty(uri.UserInfo)) return "Base URL 必须是有效的 HTTP 或 HTTPS 地址，且不能包含用户名或密码。";
+            if (uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback &&
+                !string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase))
+                return "为避免 API Key 明文传输，远程地址必须使用 HTTPS；本机地址可使用 HTTP。";
             var protocol = AiProviderProtocols.Normalize(provider.Protocol);
             if ((protocol == AiProviderProtocols.Anthropic || protocol == AiProviderProtocols.Gemini) && string.IsNullOrWhiteSpace(provider.ApiKey))
                 return protocol + "协议需要填写 API Key。";
@@ -239,7 +243,7 @@ namespace AIHelper.Views
                     txtEndpointHint.Text = "Gemini 使用 Base URL + /models/{model}:streamGenerateContent，并通过 x-goog-api-key 鉴权。建议填写 https://generativelanguage.googleapis.com/v1beta。";
                     break;
                 default:
-                    txtEndpointHint.Text = "OpenAI 兼容协议会自动请求 Base URL + /chat/completions 和 /models，也可以填写完整端点。";
+                    txtEndpointHint.Text = "OpenAI 兼容协议会自动请求 Base URL + /chat/completions 和 /models，也可以填写完整端点。远程地址请使用 HTTPS。";
                     break;
             }
         }
@@ -267,7 +271,7 @@ namespace AIHelper.Views
         private void ShowTestResult(string message, bool success)
         {
             txtTestResult.Foreground = new SolidColorBrush(success
-                ? Color.FromRgb(80, 205, 145)
+                ? Color.FromRgb(96, 165, 250)
                 : Color.FromRgb(255, 142, 132));
             txtTestResult.Text = message;
         }

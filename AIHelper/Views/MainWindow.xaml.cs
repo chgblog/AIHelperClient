@@ -8,11 +8,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Threading;
+using System.Windows.Shapes;
 using AIHelper.Models;
 using AIHelper.Services;
 
@@ -37,6 +36,17 @@ namespace AIHelper.Views
         {
             InitializeComponent();
             SourceInitialized += MainWindow_SourceInitialized;
+            KeyDown += MainWindow_KeyDown;
+        }
+
+        private void MainWindow_KeyDown(object sender, KeyEventArgs e)
+        {
+            // Global in-window shortcut Ctrl+N for new chat
+            if (e.Key == Key.N && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+            {
+                e.Handled = true;
+                StartNewConversation();
+            }
         }
 
         private void MainWindow_SourceInitialized(object sender, EventArgs e)
@@ -44,8 +54,8 @@ namespace AIHelper.Views
             try
             {
                 _settings = SettingsService.Instance.Load();
-                Width = _settings.WindowWidth;
-                Height = _settings.WindowHeight;
+                Width = Math.Max(640, _settings.WindowWidth);
+                Height = Math.Max(600, _settings.WindowHeight);
 
                 HotkeyService.Instance.Initialize(this);
                 HotkeyService.Instance.HotkeyPressed += HotkeyService_HotkeyPressed;
@@ -171,91 +181,85 @@ namespace AIHelper.Views
 
             emptyState.Visibility = Visibility.Collapsed;
             actionPanel.Visibility = Visibility.Collapsed;
+
             var userMessage = new ChatMessage { Role = "user", Content = prompt.Trim() };
             _conversation.Add(userMessage);
-            AddMessageControl(userMessage.Role, userMessage.Content);
+            AddUserMessageBubble(userMessage.Content);
 
-            var assistantBox = AddMessageControl("assistant", "");
-            var assistantContent = new StringBuilder();
-            var renderLock = new object();
-            var renderQueued = false;
-
-            Action renderAssistant = () =>
-            {
-                string snapshot;
-                lock (renderLock)
-                {
-                    snapshot = assistantContent.ToString();
-                    renderQueued = false;
-                }
-                assistantBox.Document = MarkdownRenderer.Render(snapshot);
-                ScrollToEnd();
-            };
-
-            Action<string> onDelta = delta =>
-            {
-                if (string.IsNullOrEmpty(delta)) return;
-                lock (renderLock)
-                {
-                    assistantContent.Append(delta);
-                    if (renderQueued) return;
-                    renderQueued = true;
-                }
-
-                // Coalesce fast token bursts. Parsing the whole Markdown document
-                // for every token was the main source of UI stalls.
-                _ = Task.Delay(45).ContinueWith(_ =>
-                {
-                    if (IsClosed) return;
-                    Dispatcher.BeginInvoke(renderAssistant, DispatcherPriority.Background);
-                }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-            };
+            var (aiCard, contentContainer, modelBadge, streamingIndicator) = AddAiMessageBubble(provider.Name + " / " + provider.Model);
 
             _requestCts = new CancellationTokenSource();
             SetBusy(true);
-            txtStatus.Text = $"正在请求 {provider.Name} / {provider.Model}";
+            txtStatus.Text = $"正在请求 {provider.Name} ({provider.Model})...";
+
+            var sb = new StringBuilder();
+            var lastRenderTime = DateTime.UtcNow;
 
             try
             {
                 var response = await _aiClient.StreamCompletionAsync(
                     provider,
                     _conversation,
-                    onDelta,
+                    delta => Dispatcher.Invoke(() =>
+                    {
+                        sb.Append(delta);
+                        // Throttle full markdown re-renders slightly for high-frequency streaming
+                        if ((DateTime.UtcNow - lastRenderTime).TotalMilliseconds > 60)
+                        {
+                            lastRenderTime = DateTime.UtcNow;
+                            contentContainer.Children.Clear();
+                            contentContainer.Children.Add(MarkdownRendererService.RenderMarkdown(sb.ToString(), false));
+                            ScrollToEnd();
+                        }
+                    }),
                     _requestCts.Token);
 
+                if (string.IsNullOrWhiteSpace(response)) response = sb.ToString();
                 if (string.IsNullOrWhiteSpace(response)) response = "未收到可显示的内容。";
-                lock (renderLock)
-                {
-                    assistantContent.Clear();
-                    assistantContent.Append(response);
-                    renderQueued = false;
-                }
-                await Dispatcher.InvokeAsync(renderAssistant, DispatcherPriority.Send);
-                _conversation.Add(new ChatMessage { Role = "assistant", Content = response });
+
+                // Final clean render
+                contentContainer.Children.Clear();
+                contentContainer.Children.Add(MarkdownRendererService.RenderMarkdown(response, false));
+                streamingIndicator.Visibility = Visibility.Collapsed;
+
+                var assistantMessage = new ChatMessage { Role = "assistant", Content = response };
+                _conversation.Add(assistantMessage);
                 txtStatus.Text = "完成";
             }
             catch (OperationCanceledException)
             {
-                _conversation.Remove(userMessage);
-                lock (renderLock)
+                streamingIndicator.Visibility = Visibility.Collapsed;
+                if (sb.Length > 0)
                 {
-                    if (assistantContent.Length == 0) assistantContent.Append("请求已取消。");
-                    renderQueued = false;
+                    contentContainer.Children.Clear();
+                    contentContainer.Children.Add(MarkdownRendererService.RenderMarkdown(sb.ToString(), false));
+                    _conversation.Add(new ChatMessage { Role = "assistant", Content = sb.ToString() });
                 }
-                await Dispatcher.InvokeAsync(renderAssistant, DispatcherPriority.Send);
+                else
+                {
+                    _conversation.Remove(userMessage);
+                    contentContainer.Children.Clear();
+                    contentContainer.Children.Add(new TextBlock
+                    {
+                        Text = "请求已取消。",
+                        Foreground = (Brush)FindResource("MutedForeground"),
+                        FontStyle = FontStyles.Italic
+                    });
+                }
                 txtStatus.Text = "已取消";
             }
             catch (Exception ex)
             {
+                streamingIndicator.Visibility = Visibility.Collapsed;
                 _conversation.Remove(userMessage);
-                assistantBox.Foreground = new SolidColorBrush(Color.FromRgb(255, 142, 132));
-                lock (renderLock)
+                contentContainer.Children.Clear();
+                contentContainer.Children.Add(new TextBlock
                 {
-                    assistantContent.Clear();
-                    assistantContent.Append("请求失败：" + ex.Message);
-                    renderQueued = false;
-                }
-                await Dispatcher.InvokeAsync(renderAssistant, DispatcherPriority.Send);
+                    Text = "❌ 请求失败：" + ex.Message,
+                    Foreground = new SolidColorBrush(Color.FromRgb(248, 113, 113)),
+                    FontSize = 13.5,
+                    TextWrapping = TextWrapping.Wrap
+                });
                 txtStatus.Text = "请求失败";
                 Logger.LogError("AI request failed", ex);
             }
@@ -268,44 +272,224 @@ namespace AIHelper.Views
             }
         }
 
-        private RichTextBox AddMessageControl(string role, string content)
+        private void AddUserMessageBubble(string content)
         {
-            var isUser = role == "user";
-            var container = new StackPanel
+            var row = new Grid
             {
-                HorizontalAlignment = isUser ? HorizontalAlignment.Right : HorizontalAlignment.Stretch,
-                MaxWidth = isUser ? 560 : double.PositiveInfinity,
-                Margin = new Thickness(isUser ? 80 : 0, 0, isUser ? 0 : 40, 14)
+                Margin = new Thickness(60, 0, 0, 16),
+                HorizontalAlignment = HorizontalAlignment.Right
             };
-            container.Children.Add(new TextBlock
-            {
-                Text = isUser ? "你" : "AI",
-                Foreground = new SolidColorBrush(Color.FromRgb(160, 160, 176)),
-                FontSize = 11,
-                Margin = new Thickness(4, 0, 0, 5)
-            });
 
-            var textBox = new RichTextBox
+            var bubble = new Border
             {
-                IsReadOnly = true,
+                Background = (Brush)FindResource("UserBubbleBrush"),
+                BorderBrush = (Brush)FindResource("UserBubbleBorder"),
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(12, 10, 12, 10),
-                Background = new SolidColorBrush(isUser
-                    ? Color.FromRgb(56, 42, 84)
-                    : Color.FromRgb(30, 30, 46)),
-                BorderBrush = new SolidColorBrush(isUser
-                    ? Color.FromRgb(124, 58, 237)
-                    : Color.FromRgb(58, 58, 94)),
-                Foreground = new SolidColorBrush(Color.FromRgb(224, 224, 224)),
-                FontSize = 14,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Document = MarkdownRenderer.Render(content ?? "")
+                CornerRadius = new CornerRadius(14, 14, 2, 14),
+                Padding = new Thickness(14, 10, 14, 10),
+                MaxWidth = 620,
+                SnapsToDevicePixels = true
             };
-            container.Children.Add(textBox);
-            conversationPanel.Children.Add(container);
+
+            var stack = new StackPanel();
+
+            var header = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            var roleLabel = new TextBlock
+            {
+                Text = "你",
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("AppAccent")
+            };
+            DockPanel.SetDock(roleLabel, Dock.Left);
+            header.Children.Add(roleLabel);
+
+            var copyBtn = new Button
+            {
+                Content = "复制",
+                FontSize = 11,
+                Padding = new Thickness(6, 1, 6, 1),
+                Background = Brushes.Transparent,
+                Foreground = (Brush)FindResource("MutedForeground"),
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                Visibility = Visibility.Collapsed,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            copyBtn.Click += (s, e) =>
+            {
+                ClipboardService.SetText(content);
+                copyBtn.Content = "✓ 已复制";
+            };
+            DockPanel.SetDock(copyBtn, Dock.Right);
+            header.Children.Add(copyBtn);
+
+            stack.Children.Add(header);
+            stack.Children.Add(MarkdownRendererService.RenderMarkdown(content, isUser: true));
+            bubble.Child = stack;
+
+            bubble.MouseEnter += (s, e) => copyBtn.Visibility = Visibility.Visible;
+            bubble.MouseLeave += (s, e) => copyBtn.Visibility = Visibility.Collapsed;
+
+            row.Children.Add(bubble);
+            conversationPanel.Children.Add(row);
             ScrollToEnd();
-            return textBox;
+        }
+
+        private (Border Card, StackPanel ContentContainer, TextBlock ModelBadge, Ellipse StreamingDot) AddAiMessageBubble(string providerModel)
+        {
+            var row = new Grid
+            {
+                Margin = new Thickness(0, 0, 60, 16),
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+
+            var bubble = new Border
+            {
+                Background = (Brush)FindResource("AiBubbleBrush"),
+                BorderBrush = (Brush)FindResource("AiBubbleBorder"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(14, 14, 14, 2),
+                Padding = new Thickness(16, 12, 16, 12),
+                MaxWidth = 720,
+                SnapsToDevicePixels = true
+            };
+
+            var stack = new StackPanel();
+
+            // Header Bar
+            var header = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+
+            var leftBadge = new StackPanel { Orientation = Orientation.Horizontal };
+            var streamingDot = new Ellipse
+            {
+                Width = 7,
+                Height = 7,
+                Fill = (Brush)FindResource("AppAccent"),
+                Margin = new Thickness(0, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            leftBadge.Children.Add(streamingDot);
+
+            var modelBadge = new TextBlock
+            {
+                Text = providerModel,
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("MutedForeground"),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            leftBadge.Children.Add(modelBadge);
+
+            DockPanel.SetDock(leftBadge, Dock.Left);
+            header.Children.Add(leftBadge);
+
+            // Action Toolbar (Copy, Regenerate, Delete)
+            var actionToolbar = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Visibility = Visibility.Collapsed
+            };
+
+            var copyBtn = new Button
+            {
+                Content = "复制",
+                FontSize = 11,
+                Padding = new Thickness(6, 1, 6, 1),
+                Background = Brushes.Transparent,
+                Foreground = (Brush)FindResource("MutedForeground"),
+                BorderThickness = new Thickness(0),
+                Margin = new Thickness(0, 0, 4, 0),
+                Cursor = Cursors.Hand
+            };
+
+            var regenBtn = new Button
+            {
+                Content = "重新生成",
+                FontSize = 11,
+                Padding = new Thickness(6, 1, 6, 1),
+                Background = Brushes.Transparent,
+                Foreground = (Brush)FindResource("MutedForeground"),
+                BorderThickness = new Thickness(0),
+                Margin = new Thickness(0, 0, 4, 0),
+                Cursor = Cursors.Hand
+            };
+
+            var deleteBtn = new Button
+            {
+                Content = "删除",
+                FontSize = 11,
+                Padding = new Thickness(6, 1, 6, 1),
+                Background = Brushes.Transparent,
+                Foreground = (Brush)FindResource("MutedForeground"),
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand
+            };
+
+            actionToolbar.Children.Add(copyBtn);
+            actionToolbar.Children.Add(regenBtn);
+            actionToolbar.Children.Add(deleteBtn);
+
+            DockPanel.SetDock(actionToolbar, Dock.Right);
+            header.Children.Add(actionToolbar);
+
+            stack.Children.Add(header);
+
+            // Content container
+            var contentContainer = new StackPanel { Orientation = Orientation.Vertical };
+            stack.Children.Add(contentContainer);
+
+            bubble.Child = stack;
+
+            bubble.MouseEnter += (s, e) => actionToolbar.Visibility = Visibility.Visible;
+            bubble.MouseLeave += (s, e) => actionToolbar.Visibility = Visibility.Collapsed;
+
+            // Wire actions
+            copyBtn.Click += (s, e) =>
+            {
+                var lastMsg = _conversation.LastOrDefault(m => m.Role == "assistant");
+                if (lastMsg != null)
+                {
+                    ClipboardService.SetText(lastMsg.Content);
+                    copyBtn.Content = "✓ 已复制";
+                    var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                    timer.Tick += (ts, te) => { copyBtn.Content = "复制"; timer.Stop(); };
+                    timer.Start();
+                }
+            };
+
+            regenBtn.Click += (s, e) =>
+            {
+                if (_requestCts != null) return;
+                var lastUserMsg = _conversation.LastOrDefault(m => m.Role == "user");
+                if (lastUserMsg != null)
+                {
+                    // Remove last assistant turn if exists
+                    if (_conversation.Count > 0 && _conversation.Last().Role == "assistant")
+                    {
+                        _conversation.RemoveAt(_conversation.Count - 1);
+                        conversationPanel.Children.Remove(row);
+                    }
+                    _conversation.Remove(lastUserMsg);
+                    _ = SendPromptAsync(lastUserMsg.Content);
+                }
+            };
+
+            deleteBtn.Click += (s, e) =>
+            {
+                conversationPanel.Children.Remove(row);
+                if (_conversation.Count > 0 && _conversation.Last().Role == "assistant")
+                {
+                    _conversation.RemoveAt(_conversation.Count - 1);
+                }
+            };
+
+            row.Children.Add(bubble);
+            conversationPanel.Children.Add(row);
+            ScrollToEnd();
+
+            return (bubble, contentContainer, modelBadge, streamingDot);
         }
 
         private void SetBusy(bool busy)
@@ -363,14 +547,24 @@ namespace AIHelper.Views
         private void BtnSend_Click(object sender, RoutedEventArgs e)
         {
             var prompt = txtPrompt.Text;
-            if (string.IsNullOrWhiteSpace(prompt) || _requestCts != null) return;
-            if (!IsProviderReady(_settings.GetActiveProvider()))
-            {
-                ShowSettings(1);
-                return;
-            }
             txtPrompt.Clear();
             _ = SendPromptAsync(prompt);
+        }
+
+        private void BtnClearPrompt_Click(object sender, RoutedEventArgs e)
+        {
+            txtPrompt.Clear();
+            txtPrompt.Focus();
+        }
+
+        private void SuggestionCard_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is FrameworkElement elem && elem.Tag is string promptText)
+            {
+                txtPrompt.Text = promptText;
+                txtPrompt.Focus();
+                txtPrompt.CaretIndex = txtPrompt.Text.Length;
+            }
         }
 
         private void TxtPrompt_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -392,7 +586,7 @@ namespace AIHelper.Views
             conversationPanel.Children.Clear();
             conversationPanel.Children.Add(emptyState);
             emptyState.Visibility = Visibility.Visible;
-            txtStatus.Text = "新会话";
+            txtStatus.Text = "就绪";
             txtPrompt.Focus();
         }
 
@@ -400,10 +594,21 @@ namespace AIHelper.Views
         {
             if (e.ClickCount == 2)
             {
-                WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                ToggleMaximize();
             }
             else if (e.ButtonState == MouseButtonState.Pressed) DragMove();
         }
+
+        private void BtnMinimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+        private void BtnMaximize_Click(object sender, RoutedEventArgs e) => ToggleMaximize();
+
+        private void ToggleMaximize()
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        }
+
+        private void BtnClose_Click(object sender, RoutedEventArgs e) => Hide();
 
         private void BtnSettings_Click(object sender, RoutedEventArgs e) => ShowSettings();
 
@@ -444,9 +649,6 @@ namespace AIHelper.Views
             Topmost = false;
             Focus();
         }
-
-        private void BtnMinimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-        private void BtnClose_Click(object sender, RoutedEventArgs e) => Hide();
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {

@@ -2,21 +2,25 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:AIHelper.Views"
-        Title="AIHelper" Width="800" Height="600" MinWidth="680" MinHeight="500"
+        Title="AIHelper" Width="820" Height="860" MinWidth="640" MinHeight="600"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="CanResizeWithGrip" WindowStartupLocation="CenterScreen" Icon="/icon.ico">
     <Border Background="{StaticResource AppBackground}" BorderBrush="{StaticResource AppBorder}"
-            BorderThickness="1" CornerRadius="8">
+            BorderThickness="1" CornerRadius="10" SnapsToDevicePixels="True">
+        <Border.Effect>
+            <DropShadowEffect Color="#000000" Opacity="0.45" BlurRadius="20" ShadowDepth="4"/>
+        </Border.Effect>
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="40"/>
+                <RowDefinition Height="50"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="30"/>
+                <RowDefinition Height="26"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Background="#161622" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <!-- 1. Modern Fluent Title Bar -->
+            <Grid Grid.Row="0" Background="{StaticResource PanelBackground}" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
@@ -24,64 +28,193 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="AIHelper" Foreground="{StaticResource AppAccent}"
-                           FontWeight="Bold" VerticalAlignment="Center" Margin="15,0,0,0"/>
-                <ComboBox x:Name="cmbProviders" Grid.Column="1" Width="200" HorizontalAlignment="Left"
-                          Margin="20,0,0,0" VerticalAlignment="Center" DisplayMemberPath="Name"
-                          SelectionChanged="CmbProviders_SelectionChanged"/>
-                <Button Grid.Column="2" Content="新会话" Padding="8,0" Click="BtnNewChat_Click"
-                        Style="{StaticResource TitleBarButtonStyle}" Margin="0,0,6,0"/>
-                <Button Grid.Column="3" Content="设置" Padding="8,0" Click="BtnSettings_Click"
-                        Style="{StaticResource TitleBarButtonStyle}" Margin="0,0,10,0"/>
-                <StackPanel Grid.Column="4" Orientation="Horizontal">
-                    <Button Content="—" Width="45" Click="BtnMinimize_Click"
-                            Style="{StaticResource TitleBarButtonStyle}"/>
-                    <Button Content="✕" Width="45" Click="BtnClose_Click"
-                            Style="{StaticResource TitleBarCloseButtonStyle}"/>
+
+                <!-- App Logo & Brand -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,16,0">
+                    <Border Width="24" Height="24" CornerRadius="6" Background="{StaticResource AppAccent}" Margin="0,0,10,0">
+                        <Path Data="{StaticResource IconSparkles}" Fill="#FFFFFF" Width="13" Height="13"
+                              Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="AIHelper" Foreground="{StaticResource AppForeground}" FontSize="15" FontWeight="SemiBold"
+                               VerticalAlignment="Center"/>
                 </StackPanel>
+
+                <!-- Provider Selector Pill -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{StaticResource SurfaceBackground}" BorderBrush="{StaticResource AppBorder}"
+                            BorderThickness="1" CornerRadius="6" Padding="4,2">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Fill="{StaticResource AppAccent}" Margin="8,0,6,0" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="cmbProviders" Width="200" DisplayMemberPath="Name"
+                                      Background="Transparent" BorderThickness="0"
+                                      SelectionChanged="CmbProviders_SelectionChanged"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Action Buttons: New Chat, Settings -->
+                <Button Grid.Column="2" x:Name="btnNewChat" Margin="0,0,6,0" Padding="10,6"
+                        Click="BtnNewChat_Click" ToolTip="新建会话 (Ctrl+N)">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource IconPlus}" Fill="{StaticResource AppForeground}" Width="12" Height="12"
+                              Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="新会话" VerticalAlignment="Center" FontSize="12.5"/>
+                    </StackPanel>
+                </Button>
+
+                <Button Grid.Column="3" x:Name="btnSettings" Margin="0,0,12,0" Padding="10,6"
+                        Click="BtnSettings_Click" ToolTip="设置">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource IconSettings}" Fill="{StaticResource AppForeground}" Width="12" Height="12"
+                              Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="设置" VerticalAlignment="Center" FontSize="12.5"/>
+                    </StackPanel>
+                </Button>
+
+                <!-- Window Control Buttons (Min, Max, Close) -->
+                <Button Grid.Column="4" Style="{StaticResource TitleButton}" Click="BtnMinimize_Click" ToolTip="最小化">
+                    <Path Data="{StaticResource IconMinimize}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          Width="11" Height="11" Stretch="Uniform"/>
+                </Button>
+                <Button Grid.Column="5" x:Name="btnMaximize" Style="{StaticResource TitleButton}" Click="BtnMaximize_Click" ToolTip="最大化 / 还原">
+                    <Path Data="{StaticResource IconMaximize}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          Width="11" Height="11" Stretch="Uniform"/>
+                </Button>
+                <Button Grid.Column="6" Style="{StaticResource TitleCloseButton}" Click="BtnClose_Click" ToolTip="隐藏到托盘">
+                    <Path Data="{StaticResource IconClose}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          Width="11" Height="11" Stretch="Uniform"/>
+                </Button>
             </Grid>
 
+            <!-- 2. Action Panel (Collapsible) -->
             <local:ActionPanelControl x:Name="actionPanel" Grid.Row="1" Visibility="Collapsed"
                                       ActionSubmitted="ActionPanel_ActionSubmitted"/>
 
+            <!-- 3. Chat Messages & Scroll Area -->
             <Grid Grid.Row="2" Background="{StaticResource AppBackground}">
                 <ScrollViewer x:Name="conversationScroll" VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled" Padding="18,16">
+                              HorizontalScrollBarVisibility="Disabled" Padding="24,18">
                     <StackPanel x:Name="conversationPanel">
-                        <StackPanel x:Name="emptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20,130,20,20">
-                            <TextBlock Text="AIHelper" Foreground="{StaticResource AppForeground}" FontSize="26"
-                                       FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                            <TextBlock Text="准备就绪" Foreground="{StaticResource MutedForeground}" FontSize="13"
-                                       Margin="0,8,0,0" HorizontalAlignment="Center"/>
+                        <!-- Modern Empty / Welcome State -->
+                        <StackPanel x:Name="emptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20,80,20,40">
+                            <Border Width="64" Height="64" CornerRadius="18" Background="{StaticResource SurfaceBackground}"
+                                    BorderBrush="{StaticResource AppBorder}" BorderThickness="1" HorizontalAlignment="Center" Margin="0,0,0,16">
+                                <Path Data="{StaticResource IconSparkles}" Fill="{StaticResource AppAccent}" Width="30" Height="30"
+                                      Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="AIHelper 智能助手" Foreground="{StaticResource AppForeground}" FontSize="22"
+                                       FontWeight="Bold" HorizontalAlignment="Center"/>
+                            <TextBlock Text="选择预设提示词卡片，或直接在下方输入开启对话" Foreground="{StaticResource MutedForeground}"
+                                       FontSize="13.5" Margin="0,8,0,24" HorizontalAlignment="Center"/>
+
+                            <!-- Quick Suggestion Cards -->
+                            <WrapPanel HorizontalAlignment="Center" MaxWidth="580">
+                                <Border Background="{StaticResource SurfaceBackground}" BorderBrush="{StaticResource AppBorder}"
+                                        BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="6" Cursor="Hand"
+                                        MouseLeftButtonUp="SuggestionCard_Click" Tag="请帮我分析并优化以下代码，指出潜在性能问题与重构建议：\n\n```\n\n```">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="⚡" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="代码优化与重构建议" Foreground="{StaticResource AppForeground}" FontSize="13" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{StaticResource SurfaceBackground}" BorderBrush="{StaticResource AppBorder}"
+                                        BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="6" Cursor="Hand"
+                                        MouseLeftButtonUp="SuggestionCard_Click" Tag="请将以下内容进行中英文地道翻译并润色，保留专业术语：\n\n">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="🌐" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="中英文专业翻译与润色" Foreground="{StaticResource AppForeground}" FontSize="13" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{StaticResource SurfaceBackground}" BorderBrush="{StaticResource AppBorder}"
+                                        BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="6" Cursor="Hand"
+                                        MouseLeftButtonUp="SuggestionCard_Click" Tag="请提炼以下文章/文档的核心要点与行动项：\n\n">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="📑" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="提炼核心要点与摘要" Foreground="{StaticResource AppForeground}" FontSize="13" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{StaticResource SurfaceBackground}" BorderBrush="{StaticResource AppBorder}"
+                                        BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="6" Cursor="Hand"
+                                        MouseLeftButtonUp="SuggestionCard_Click" Tag="请深入浅出地解释以下概念的技术原理与应用场景：\n\n">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="💡" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="解释技术原理与概念" Foreground="{StaticResource AppForeground}" FontSize="13" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </WrapPanel>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
 
-            <Border Grid.Row="3" Background="#161622" BorderBrush="{StaticResource AppBorder}"
-                    BorderThickness="0,1,0,0" Padding="14,12">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <TextBox x:Name="txtPrompt" MinHeight="78" MaxHeight="190" AcceptsReturn="True"
-                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                             PreviewKeyDown="TxtPrompt_PreviewKeyDown"/>
-                    <Grid Grid.Row="1" Margin="0,9,0,0">
-                        <TextBlock Text="Ctrl + Enter 发送" Foreground="{StaticResource MutedForeground}"
-                                   VerticalAlignment="Center" FontSize="11"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="btnCancel" Content="停止" Visibility="Collapsed" Margin="0,0,8,0" Click="BtnCancel_Click"/>
-                            <Button x:Name="btnSend" Content="发送" Style="{StaticResource AccentButton}" Width="82" Click="BtnSend_Click"/>
-                        </StackPanel>
+            <!-- 4. Floating Modern Input Bar -->
+            <Border Grid.Row="3" Background="{StaticResource PanelBackground}" BorderBrush="{StaticResource AppBorder}"
+                    BorderThickness="0,1,0,0" Padding="18,14">
+                <Border Background="{StaticResource SurfaceBackground}" BorderBrush="{StaticResource AppBorder}"
+                        BorderThickness="1" CornerRadius="10" Padding="12,10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Input TextBox with Multi-line Wrapping -->
+                        <TextBox x:Name="txtPrompt" MinHeight="68" MaxHeight="200" AcceptsReturn="True"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 Background="Transparent" BorderThickness="0" Padding="0"
+                                 FontSize="14" Foreground="{StaticResource AppForeground}"
+                                 PreviewKeyDown="TxtPrompt_PreviewKeyDown"/>
+
+                        <!-- Bottom Actions & Shortcut Hint -->
+                        <Grid Grid.Row="1" Margin="0,10,0,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Ctrl + Enter 发送" Foreground="{StaticResource MutedForeground}"
+                                           FontSize="11.5" VerticalAlignment="Center"/>
+                                <TextBlock Text="·" Foreground="{StaticResource AppBorderLight}" Margin="6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Enter 换行" Foreground="{StaticResource MutedForeground}"
+                                           FontSize="11.5" VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="btnClearPrompt" Style="{StaticResource GhostButton}" Content="清空"
+                                        Padding="8,5" Margin="0,0,6,0" FontSize="12" Click="BtnClearPrompt_Click"
+                                        ToolTip="清空输入框"/>
+                                <Button x:Name="btnCancel" Style="{StaticResource DangerButton}" Visibility="Collapsed"
+                                        Margin="0,0,8,0" Padding="12,6" Click="BtnCancel_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconStop}" Fill="#F87171" Width="10" Height="10"
+                                              Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="停止" FontSize="12.5" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="btnSend" Style="{StaticResource AccentButton}" Padding="16,6"
+                                        Click="BtnSend_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconSend}" Fill="#FFFFFF" Width="12" Height="12"
+                                              Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="发送" FontSize="13" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
                     </Grid>
-                </Grid>
+                </Border>
             </Border>
 
-            <StatusBar Grid.Row="4" Background="#161622" Foreground="{StaticResource MutedForeground}">
-                <StatusBarItem><TextBlock x:Name="txtStatus" Text="就绪" FontSize="11"/></StatusBarItem>
+            <!-- 5. Status Bar -->
+            <StatusBar Grid.Row="4" Background="{StaticResource AppBackground}" Foreground="{StaticResource MutedForeground}"
+                       Padding="14,0" BorderBrush="{StaticResource AppBorder}" BorderThickness="0,1,0,0">
+                <StatusBarItem>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="6" Height="6" Fill="{StaticResource AppAccent}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="txtStatus" Text="就绪" FontSize="11"/>
+                    </StackPanel>
+                </StatusBarItem>
             </StatusBar>
         </Grid>
     </Border>

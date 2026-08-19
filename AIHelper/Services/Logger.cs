@@ -11,6 +11,7 @@ namespace AIHelper.Services
     public static class Logger
     {
         private static readonly object _lock = new object();
+        private const long MaxLogBytes = 5 * 1024 * 1024;
         private static readonly string LogDirectory;
         private static readonly string AppLogPath;
         private static readonly string CrashLogPath;
@@ -73,6 +74,7 @@ namespace AIHelper.Services
                 lock (_lock)
                 {
                     if (string.IsNullOrEmpty(filePath)) return;
+                    RotateIfNeeded(filePath);
                     string time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
                     string logLine = $"[{time}] [{level}] {message}\n";
                     File.AppendAllText(filePath, logLine);
@@ -81,6 +83,21 @@ namespace AIHelper.Services
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Failed to write log: {ex.Message}");
+            }
+        }
+
+        private static void RotateIfNeeded(string filePath)
+        {
+            try
+            {
+                if (!File.Exists(filePath) || new FileInfo(filePath).Length < MaxLogBytes) return;
+                var archivePath = filePath + ".1";
+                if (File.Exists(archivePath)) File.Delete(archivePath);
+                File.Move(filePath, archivePath);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to rotate log: {ex.Message}");
             }
         }
 

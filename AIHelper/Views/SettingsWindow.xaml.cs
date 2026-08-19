@@ -248,6 +248,14 @@ namespace AIHelper.Views
             _settings.ShowMainWindowOnStartup = chkShowOnStartup.IsChecked == true;
             _settings.AutoStart = chkAutoStart.IsChecked == true;
             _settings.ProxyServer = txtProxy.Text?.Trim() ?? "";
+            if (!string.IsNullOrWhiteSpace(_settings.ProxyServer) &&
+                (!Uri.TryCreate(_settings.ProxyServer, UriKind.Absolute, out var proxyUri) ||
+                 (proxyUri.Scheme != Uri.UriSchemeHttp && proxyUri.Scheme != Uri.UriSchemeHttps) ||
+                 !string.IsNullOrEmpty(proxyUri.UserInfo)))
+            {
+                MessageBox.Show("代理地址必须是有效的 HTTP/HTTPS 地址，且不能包含用户名或密码。", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             _settings.PanelHotkeyModifiers = _panelModifiers;
             _settings.PanelHotkeyKey = _panelKey;
             _settings.EnableSelectionToolbar = chkSelectionToolbar.IsChecked == true;

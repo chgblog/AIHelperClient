@@ -16,17 +16,33 @@ namespace AIHelper.Services
 {
     public sealed class AiClientService : IDisposable
     {
+        private static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(2);
+        private const int MaxResponseCharacters = 8 * 1024 * 1024;
+        private const int MaxSseLineCharacters = 2 * 1024 * 1024;
+        private const int MaxErrorCharacters = 4096;
         private readonly HttpClient _httpClient;
 
         public AiClientService(string proxyServer = null)
         {
-            var handler = new HttpClientHandler();
+            var handler = new HttpClientHandler
+            {
+                // Do not forward credentials to an unexpected redirect target.
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                CheckCertificateRevocationList = true
+            };
             if (!string.IsNullOrWhiteSpace(proxyServer))
             {
-                handler.Proxy = new WebProxy(proxyServer.Trim());
+                if (!Uri.TryCreate(proxyServer.Trim(), UriKind.Absolute, out var proxyUri) ||
+                    (proxyUri.Scheme != Uri.UriSchemeHttp && proxyUri.Scheme != Uri.UriSchemeHttps) ||
+                    !string.IsNullOrEmpty(proxyUri.UserInfo))
+                {
+                    throw new ArgumentException("代理地址必须是有效的 HTTP/HTTPS 地址，且不能包含用户名或密码。", nameof(proxyServer));
+                }
+                handler.Proxy = new WebProxy(proxyUri);
                 handler.UseProxy = true;
             }
-            _httpClient = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+            _httpClient = new HttpClient(handler) { Timeout = RequestTimeout };
         }
 
         public Task<string> StreamCompletionAsync(
@@ -187,7 +203,7 @@ namespace AIHelper.Services
                 using (var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false))
                 {
                     await EnsureSuccessAsync(response).ConfigureAwait(false);
-                    var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    var body = await ReadContentAsync(response.Content, MaxResponseCharacters, cancellationToken).ConfigureAwait(false);
                     try
                     {
                         return JObject.Parse(body);
@@ -259,8 +275,11 @@ namespace AIHelper.Services
         {
             if (provider == null) throw new InvalidOperationException("请先配置并选择一个 AI 提供商。");
             if (!Uri.TryCreate(provider.BaseUrl, UriKind.Absolute, out var uri) ||
-                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                !string.IsNullOrEmpty(uri.UserInfo))
                 throw new InvalidOperationException("提供商 Base URL 无效。");
+            if (uri.Scheme == Uri.UriSchemeHttp && !IsLocalEndpoint(uri))
+                throw new InvalidOperationException("为避免 API Key 明文传输，远程提供商必须使用 HTTPS；本机地址可使用 HTTP。");
             var protocol = AiProviderProtocols.Normalize(provider.Protocol);
             if ((protocol == AiProviderProtocols.Anthropic || protocol == AiProviderProtocols.Gemini) && string.IsNullOrWhiteSpace(provider.ApiKey))
                 throw new InvalidOperationException(protocol + "协议需要填写 API Key。");
@@ -330,7 +349,7 @@ namespace AIHelper.Services
             var mediaType = response.Content.Headers.ContentType?.MediaType ?? "";
             if (!mediaType.Contains("event-stream"))
             {
-                var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                var body = await ReadContentAsync(response.Content, MaxResponseCharacters, cancellationToken).ConfigureAwait(false);
                 var content = completeParser(body);
                 if (!string.IsNullOrEmpty(content)) onDelta?.Invoke(content);
                 return content;
@@ -344,12 +363,16 @@ namespace AIHelper.Services
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var line = await reader.ReadLineAsync().ConfigureAwait(false);
+                    if (line != null && line.Length > MaxSseLineCharacters)
+                        throw new InvalidOperationException("流式响应单行数据过大，已中止读取。");
                     if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
                     var data = line.Substring(5).Trim();
                     if (data == "[DONE]") break;
                     var delta = deltaParser(data);
                     if (string.IsNullOrEmpty(delta)) continue;
                     result.Append(delta);
+                    if (result.Length > MaxResponseCharacters)
+                        throw new InvalidOperationException("响应内容过大，已中止读取。");
                     onDelta?.Invoke(delta);
                 }
             }
@@ -388,7 +411,7 @@ namespace AIHelper.Services
 
         private static async Task<Exception> CreateApiExceptionAsync(HttpResponseMessage response)
         {
-            var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            var body = await ReadContentAsync(response.Content, MaxErrorCharacters).ConfigureAwait(false);
             string detail = null;
             try
             {
@@ -399,6 +422,32 @@ namespace AIHelper.Services
             if (string.IsNullOrWhiteSpace(detail)) detail = body;
             if (detail?.Length > 600) detail = detail.Substring(0, 600);
             return new HttpRequestException($"API 请求失败 ({(int)response.StatusCode} {response.ReasonPhrase})：{detail}");
+        }
+
+        private static bool IsLocalEndpoint(Uri uri)
+        {
+            return uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static async Task<string> ReadContentAsync(HttpContent content, int maxCharacters, CancellationToken cancellationToken = default(CancellationToken))
+        {
+            if (content == null) return string.Empty;
+            using (var stream = await content.ReadAsStreamAsync().ConfigureAwait(false))
+            using (var reader = new StreamReader(stream, Encoding.UTF8, true))
+            {
+                var builder = new StringBuilder();
+                var buffer = new char[8192];
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var count = await reader.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
+                    if (count == 0) break;
+                    if (builder.Length + count > maxCharacters)
+                        throw new InvalidOperationException("响应内容过大，已中止读取。");
+                    builder.Append(buffer, 0, count);
+                }
+                return builder.ToString();
+            }
         }
 
         public void Dispose() => _httpClient.Dispose();

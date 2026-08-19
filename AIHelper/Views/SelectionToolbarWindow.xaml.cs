@@ -35,14 +35,7 @@ namespace AIHelper.Views
             _autoHideTimer.Tick += (s, e) => HideToolbar();
         }
 
-        /// <summary>
-        /// 显示工具条
-        /// </summary>
-        /// <param name="text">选中的文字</param>
-        /// <param name="screenPos">鼠标屏幕坐标</param>
-        /// <param name="actions">可用操作列表</param>
-        /// <param name="autoHideSeconds">自动消失秒数</param>
-        public void ShowAt(string text, System.Windows.Point screenPos, List<ActionItem> actions, int autoHideSeconds = 3)
+        public void ShowAt(string text, Point screenPos, List<ActionItem> actions, int autoHideSeconds = 3)
         {
             _autoHideSeconds = autoHideSeconds > 0 ? autoHideSeconds : 3;
             _selectedText = text;
@@ -52,20 +45,17 @@ namespace AIHelper.Views
 
             BuildButtons();
             PositionWindow(_currentScreenPos);
-            
-            this.Show();
+
+            Show();
             _autoHideTimer.Interval = TimeSpan.FromSeconds(_autoHideSeconds);
             StartAutoHideTimer();
             PlayShowAnimation();
         }
 
-        /// <summary>
-        /// 隐藏工具条
-        /// </summary>
         public void HideToolbar()
         {
             StopAutoHideTimer();
-            PlayHideAnimation(() => this.Hide());
+            PlayHideAnimation(() => Hide());
         }
 
         private void BuildButtons()
@@ -85,14 +75,16 @@ namespace AIHelper.Views
                     buttonPanel.Children.Add(sep);
                 }
 
+                var icon = GetActionIcon(action);
                 var btn = new Button
                 {
-                    Content = (string.IsNullOrEmpty(action.Icon) ? "" : action.Icon + " ") + action.Name,
+                    Content = (string.IsNullOrEmpty(icon) ? "" : icon + " ") + action.Name,
                     Tag = action,
                     Style = (Style)FindResource("ToolbarButtonStyle")
                 };
 
-                btn.Click += (s, e) => {
+                btn.Click += (s, e) =>
+                {
                     ActionRequested?.Invoke(action, _selectedText);
                     HideToolbar();
                 };
@@ -106,15 +98,14 @@ namespace AIHelper.Views
                 var sep = new Rectangle { Style = (Style)FindResource("SeparatorStyle") };
                 buttonPanel.Children.Add(sep);
 
-                string moreText = "更多 ▾";
-
                 var moreBtn = new Button
                 {
-                    Content = moreText,
+                    Content = "更多 ▾",
                     Style = (Style)FindResource("ToolbarButtonStyle")
                 };
 
-                moreBtn.Click += (s, e) => {
+                moreBtn.Click += (s, e) =>
+                {
                     _isExpanded = true;
                     BuildButtons();
                     PositionWindow(_currentScreenPos);
@@ -126,12 +117,23 @@ namespace AIHelper.Views
             }
         }
 
-        private void PositionWindow(System.Windows.Point screenPos)
+        private static string GetActionIcon(ActionItem action)
         {
-            // Measure actual size before showing
-            this.UpdateLayout();
+            if (!string.IsNullOrWhiteSpace(action.Icon)) return action.Icon;
+            var name = action.Name ?? "";
+            if (name.Contains("翻译")) return "🌐";
+            if (name.Contains("润色")) return "✍️";
+            if (name.Contains("解释")) return "💡";
+            if (name.Contains("总结") || name.Contains("摘要")) return "📑";
+            if (name.Contains("代码") || name.Contains("优化")) return "⚡";
+            if (name.Contains("审查") || name.Contains("分析")) return "🔍";
+            return "✦";
+        }
 
-            // Handle DPI scaling
+        private void PositionWindow(Point screenPos)
+        {
+            UpdateLayout();
+
             double dpiScaleX = 1.0;
             double dpiScaleY = 1.0;
 
@@ -142,40 +144,38 @@ namespace AIHelper.Views
                 dpiScaleY = source.CompositionTarget.TransformFromDevice.M22;
             }
 
-            // Center horizontally above the cursor position
-            double x = (screenPos.X * dpiScaleX) - (this.ActualWidth / 2.0);
-            double y = (screenPos.Y * dpiScaleY) - this.ActualHeight - 10;
+            double x = (screenPos.X * dpiScaleX) - (ActualWidth / 2.0);
+            double y = (screenPos.Y * dpiScaleY) - ActualHeight - 12;
 
             var screenBounds = SystemParameters.WorkArea;
 
-            // Bounds adjustment
-            if (y < screenBounds.Top) y = screenPos.Y * dpiScaleY + 20;
-            if (x + this.ActualWidth > screenBounds.Right) x = screenBounds.Right - this.ActualWidth;
-            if (x < screenBounds.Left) x = screenBounds.Left;
+            if (y < screenBounds.Top) y = screenPos.Y * dpiScaleY + 24;
+            if (x + ActualWidth > screenBounds.Right) x = screenBounds.Right - ActualWidth - 10;
+            if (x < screenBounds.Left) x = screenBounds.Left + 10;
 
-            this.Left = x;
-            this.Top = y;
+            Left = x;
+            Top = y;
         }
 
         private void PlayShowAnimation()
         {
             var sb = new Storyboard();
 
-            var opacityAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150))
+            var opacityAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(160))
             {
                 EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut }
             };
             Storyboard.SetTarget(opacityAnim, this);
             Storyboard.SetTargetProperty(opacityAnim, new PropertyPath(Window.OpacityProperty));
 
-            var scaleXAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150))
+            var scaleXAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(160))
             {
                 EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut }
             };
             Storyboard.SetTarget(scaleXAnim, WindowScale);
             Storyboard.SetTargetProperty(scaleXAnim, new PropertyPath(ScaleTransform.ScaleXProperty));
 
-            var scaleYAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150))
+            var scaleYAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(160))
             {
                 EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut }
             };
@@ -193,7 +193,7 @@ namespace AIHelper.Views
         {
             var opacityAnim = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(100));
             opacityAnim.Completed += (s, e) => onCompleted?.Invoke();
-            this.BeginAnimation(Window.OpacityProperty, opacityAnim);
+            BeginAnimation(Window.OpacityProperty, opacityAnim);
         }
 
         private void StartAutoHideTimer()
@@ -219,4 +219,3 @@ namespace AIHelper.Views
         }
     }
 }
-

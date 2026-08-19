@@ -139,6 +139,13 @@ namespace AIHelper.Services
             if (settings.WindowWidth < 560) settings.WindowWidth = 760;
             if (settings.WindowHeight < 560) settings.WindowHeight = 820;
             if (settings.SelectionToolbarAutoHideSeconds < 1) settings.SelectionToolbarAutoHideSeconds = 4;
+            if (!string.IsNullOrWhiteSpace(settings.ProxyServer) &&
+                (!Uri.TryCreate(settings.ProxyServer.Trim(), UriKind.Absolute, out var proxyUri) ||
+                 (proxyUri.Scheme != Uri.UriSchemeHttp && proxyUri.Scheme != Uri.UriSchemeHttps) ||
+                 !string.IsNullOrEmpty(proxyUri.UserInfo)))
+            {
+                settings.ProxyServer = "";
+            }
             return settings;
         }
 
