@@ -31,25 +31,35 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- App Logo & Brand -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,16,0">
-                    <Border Width="24" Height="24" CornerRadius="6" Background="{StaticResource AppAccent}" Margin="0,0,10,0">
-                        <Path Data="{StaticResource IconSparkles}" Fill="#FFFFFF" Width="13" Height="13"
-                              Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <TextBlock Text="AIHelper" Foreground="{StaticResource AppForeground}" FontSize="15" FontWeight="SemiBold"
-                               VerticalAlignment="Center"/>
-                </StackPanel>
+                <!-- App Icon -->
+                <Image Grid.Column="0" Source="/icon.ico" Width="22" Height="22" Margin="16,0,12,0"
+                       VerticalAlignment="Center" HorizontalAlignment="Center"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
 
-                <!-- Provider Selector Pill -->
+                <!-- Provider and Model Selectors -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Provider Selector Pill -->
+                    <Border Background="{StaticResource SurfaceBackground}" BorderBrush="{StaticResource AppBorder}"
+                            BorderThickness="1" CornerRadius="6" Padding="4,2" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Fill="{StaticResource AppAccent}" Margin="8,0,6,0" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="cmbProviders" Width="140" DisplayMemberPath="Name"
+                                      Background="Transparent" BorderThickness="0"
+                                      ToolTip="选择模型提供商"
+                                      SelectionChanged="CmbProviders_SelectionChanged"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Model Selector Pill -->
                     <Border Background="{StaticResource SurfaceBackground}" BorderBrush="{StaticResource AppBorder}"
                             BorderThickness="1" CornerRadius="6" Padding="4,2">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="7" Height="7" Fill="{StaticResource AppAccent}" Margin="8,0,6,0" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="cmbProviders" Width="200" DisplayMemberPath="Name"
+                            <Path Data="{StaticResource IconSparkles}" Fill="{StaticResource AppAccent}" Width="11" Height="11"
+                                  Stretch="Uniform" Margin="8,0,6,0" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="cmbModels" Width="180" DisplayMemberPath="DisplayName"
                                       Background="Transparent" BorderThickness="0"
-                                      SelectionChanged="CmbProviders_SelectionChanged"/>
+                                      ToolTip="切换模型"
+                                      SelectionChanged="CmbModels_SelectionChanged"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

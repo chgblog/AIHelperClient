@@ -28,6 +28,7 @@ namespace AIHelper.Views
         private SettingsWindow _settingsWindow;
         private int _panelHotkeyId = -1;
         private bool _loadingProviders;
+        private bool _loadingModels;
 
         public bool IsExiting { get; set; }
         public bool IsClosed { get; private set; }
@@ -172,6 +173,11 @@ namespace AIHelper.Views
         {
             if (string.IsNullOrWhiteSpace(prompt) || _requestCts != null) return;
             var provider = _settings.GetActiveProvider();
+            if (cmbModels.SelectedItem is AiModel selectedModel && provider != null && !string.IsNullOrWhiteSpace(selectedModel.Id))
+            {
+                provider.Model = selectedModel.Id;
+            }
+
             if (!IsProviderReady(provider))
             {
                 txtStatus.Text = "请先完成提供商配置";
@@ -496,6 +502,7 @@ namespace AIHelper.Views
         {
             btnSend.IsEnabled = !busy;
             cmbProviders.IsEnabled = !busy;
+            cmbModels.IsEnabled = !busy;
             btnCancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -513,10 +520,61 @@ namespace AIHelper.Views
         private void LoadProviders()
         {
             _loadingProviders = true;
-            cmbProviders.ItemsSource = null;
-            cmbProviders.ItemsSource = _settings.Providers;
-            cmbProviders.SelectedItem = _settings.GetActiveProvider();
-            _loadingProviders = false;
+            try
+            {
+                cmbProviders.ItemsSource = null;
+                cmbProviders.ItemsSource = _settings.Providers;
+                var active = _settings.GetActiveProvider();
+                cmbProviders.SelectedItem = active;
+                LoadModelsForProvider(active);
+            }
+            finally
+            {
+                _loadingProviders = false;
+            }
+        }
+
+        private void LoadModelsForProvider(AiProvider provider)
+        {
+            _loadingModels = true;
+            try
+            {
+                var models = new List<AiModel>();
+                if (provider != null)
+                {
+                    if (provider.Models != null && provider.Models.Count > 0)
+                    {
+                        models.AddRange(provider.Models);
+                    }
+                    if (!string.IsNullOrWhiteSpace(provider.Model) &&
+                        !models.Any(m => string.Equals(m.Id, provider.Model, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        models.Insert(0, new AiModel
+                        {
+                            Id = provider.Model,
+                            Name = provider.Model,
+                            Protocol = provider.Protocol
+                        });
+                    }
+                }
+
+                cmbModels.ItemsSource = null;
+                cmbModels.ItemsSource = models;
+
+                if (provider != null && !string.IsNullOrWhiteSpace(provider.Model))
+                {
+                    var selected = models.FirstOrDefault(m => string.Equals(m.Id, provider.Model, StringComparison.OrdinalIgnoreCase));
+                    cmbModels.SelectedItem = selected ?? models.FirstOrDefault();
+                }
+                else
+                {
+                    cmbModels.SelectedItem = models.FirstOrDefault();
+                }
+            }
+            finally
+            {
+                _loadingModels = false;
+            }
         }
 
         private void CmbProviders_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -525,7 +583,19 @@ namespace AIHelper.Views
             foreach (var item in _settings.Providers) item.IsActive = item.Id == provider.Id;
             _settings.ActiveProviderId = provider.Id;
             SettingsService.Instance.Save(_settings);
+            LoadModelsForProvider(provider);
             StartNewConversation();
+        }
+
+        private void CmbModels_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loadingModels || !(cmbModels.SelectedItem is AiModel model)) return;
+            var provider = _settings.GetActiveProvider();
+            if (provider != null && !string.IsNullOrWhiteSpace(model.Id))
+            {
+                provider.Model = model.Id;
+                SettingsService.Instance.Save(_settings);
+            }
         }
 
         private void RecreateAiClient()
