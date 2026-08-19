@@ -1,6 +1,6 @@
 # AIHelper Client
 
-这是基于原 `AIHelper_Web` 重构的纯 WPF Windows 客户端。客户端不嵌入 WebView2，也不依赖网页 DOM 注入；它通过配置的 OpenAI 兼容接口直接请求模型，并在 WPF 主窗口中显示流式结果。
+这是一款轻量高效的 Windows 桌面级 AI 效率工具。支持接入 OpenAI 等多平台模型，具备全局快捷键与划词悬浮工具栏。内置翻译、解释、摘要、润色与语法检查等预设动作，支持自定义 Prompt 与流式 Markdown 实时渲染，助您在任意应用中实现沉浸、无缝的 AI 交互体验。
 
 ## 功能
 
@@ -27,4 +27,4 @@
 构建解决方案
 ```
 
-输出程序为 `AIHelper/bin/x64/Release/net48/AIHelper.Client.exe`。原 Web 版本仍保留在同级 `AIHelper_Web` 目录，两个项目互不覆盖配置和单实例锁。
+输出程序为 `AIHelper/bin/x64/Release/net48/AIHelper.Client.exe`。
