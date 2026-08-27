@@ -3,8 +3,7 @@ using System.ComponentModel;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Security.Cryptography;
-using System.Text;
+using AIHelper.Services;
 using Newtonsoft.Json;
 
 namespace AIHelper.Models
@@ -63,27 +62,12 @@ namespace AIHelper.Models
 
         private static string Protect(string value)
         {
-            if (string.IsNullOrEmpty(value)) return "";
-            var bytes = Encoding.UTF8.GetBytes(value);
-            var protectedBytes = ProtectedData.Protect(bytes, Entropy, DataProtectionScope.CurrentUser);
-            return "dpapi:" + Convert.ToBase64String(protectedBytes);
+            return SecretProtectionService.Protect(value);
         }
 
         private static string Unprotect(string value)
         {
-            if (string.IsNullOrEmpty(value)) return "";
-            if (!value.StartsWith("dpapi:", StringComparison.Ordinal)) return value;
-            try
-            {
-                var bytes = Convert.FromBase64String(value.Substring(6));
-                return Encoding.UTF8.GetString(ProtectedData.Unprotect(bytes, Entropy, DataProtectionScope.CurrentUser));
-            }
-            catch
-            {
-                return "";
-            }
+            return SecretProtectionService.Unprotect(value);
         }
-
-        private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("AIHelper.Client.ProviderKey.v1");
     }
 }

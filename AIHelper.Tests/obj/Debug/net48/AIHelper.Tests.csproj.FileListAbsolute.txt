@@ -1,0 +1,6 @@
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Debug\net48\AIHelper.Tests.csproj.AssemblyReference.cache
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Debug\net48\AIHelper.Tests.GeneratedMSBuildEditorConfig.editorconfig
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Debug\net48\AIHelper.Tests.AssemblyInfoInputs.cache
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Debug\net48\AIHelper.Tests.AssemblyInfo.cs
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Debug\net48\AIHelper.Tests.csproj.CoreCompileInputs.cache
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Debug\net48\AIHelper.Tests.sourcelink.json

@@ -1,0 +1,16 @@
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\bin\Release\net48\win-x64\AIHelper.Tests.exe.config
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\bin\Release\net48\win-x64\AIHelper.Tests.exe
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\bin\Release\net48\win-x64\AIHelper.Tests.pdb
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\bin\Release\net48\win-x64\Newtonsoft.Json.dll
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\bin\Release\net48\win-x64\AIHelper.Client.exe
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\bin\Release\net48\win-x64\AIHelper.Client.pdb
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\bin\Release\net48\win-x64\AIHelper.Client.exe.config
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Release\net48\win-x64\AIHelper.Tests.csproj.AssemblyReference.cache
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Release\net48\win-x64\AIHelper.Tests.GeneratedMSBuildEditorConfig.editorconfig
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Release\net48\win-x64\AIHelper.Tests.AssemblyInfoInputs.cache
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Release\net48\win-x64\AIHelper.Tests.AssemblyInfo.cs
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Release\net48\win-x64\AIHelper.Tests.csproj.CoreCompileInputs.cache
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Release\net48\win-x64\AIHelper.Tests.sourcelink.json
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Release\net48\win-x64\AIHelper.42DB4ED6.Up2Date
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Release\net48\win-x64\AIHelper.Tests.exe
+E:\CHG\Develop\GitHub\AIHelper_Client\AIHelper.Tests\obj\Release\net48\win-x64\AIHelper.Tests.pdb

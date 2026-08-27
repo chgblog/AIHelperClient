@@ -1,0 +1,121 @@
+{
+  "format": 1,
+  "restore": {
+    "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper.Tests\\AIHelper.Tests.csproj": {}
+  },
+  "projects": {
+    "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper.Tests\\AIHelper.Tests.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper.Tests\\AIHelper.Tests.csproj",
+        "projectName": "AIHelper.Tests",
+        "projectPath": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper.Tests\\AIHelper.Tests.csproj",
+        "packagesPath": "C:\\Users\\COLORFUL\\.nuget\\packages",
+        "outputPath": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper.Tests\\obj\\",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\NuGet.Local.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net48"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {},
+          "C:\\Users\\COLORFUL\\.nuget\\packages": {}
+        },
+        "frameworks": {
+          "net48": {
+            "targetAlias": "net48",
+            "projectReferences": {
+              "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper\\AIHelper.csproj": {
+                "projectPath": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper\\AIHelper.csproj"
+              }
+            }
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "9.0.300"
+      },
+      "frameworks": {
+        "net48": {
+          "targetAlias": "net48",
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.317\\RuntimeIdentifierGraph.json"
+        }
+      },
+      "runtimes": {
+        "win-x64": {
+          "#import": []
+        }
+      }
+    },
+    "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper\\AIHelper.csproj": {
+      "version": "0.1.0",
+      "restore": {
+        "projectUniqueName": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper\\AIHelper.csproj",
+        "projectName": "AIHelper.Client",
+        "projectPath": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper\\AIHelper.csproj",
+        "packagesPath": "C:\\Users\\COLORFUL\\.nuget\\packages",
+        "outputPath": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper\\obj\\",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\NuGet.Local.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net48"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {},
+          "C:\\Users\\COLORFUL\\.nuget\\packages": {}
+        },
+        "frameworks": {
+          "net48": {
+            "targetAlias": "net48",
+            "projectReferences": {}
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "9.0.300"
+      },
+      "frameworks": {
+        "net48": {
+          "targetAlias": "net48",
+          "dependencies": {
+            "Costura.Fody": {
+              "suppressParent": "All",
+              "target": "Package",
+              "version": "[5.*, )"
+            },
+            "Newtonsoft.Json": {
+              "target": "Package",
+              "version": "[13.*, )"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.317\\RuntimeIdentifierGraph.json"
+        }
+      },
+      "runtimes": {
+        "win-x64": {
+          "#import": []
+        }
+      }
+    }
+  }
+}

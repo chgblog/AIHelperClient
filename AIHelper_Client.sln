@@ -4,6 +4,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AIHelper.Client", "AIHelper\AIHelper.csproj", "{E5C9AA38-B31E-4B59-9877-D8B9D91A1455}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AIHelper.Tests", "AIHelper.Tests\AIHelper.Tests.csproj", "{B56BB7C4-8B5B-4C1B-9A75-2A0C55D47B67}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -14,5 +16,9 @@ Global
 		{E5C9AA38-B31E-4B59-9877-D8B9D91A1455}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{E5C9AA38-B31E-4B59-9877-D8B9D91A1455}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{E5C9AA38-B31E-4B59-9877-D8B9D91A1455}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B56BB7C4-8B5B-4C1B-9A75-2A0C55D47B67}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B56BB7C4-8B5B-4C1B-9A75-2A0C55D47B67}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B56BB7C4-8B5B-4C1B-9A75-2A0C55D47B67}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B56BB7C4-8B5B-4C1B-9A75-2A0C55D47B67}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
