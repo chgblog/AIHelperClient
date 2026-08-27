@@ -1,5 +1,7 @@
 .vs/
 AIHelper/bin/
 AIHelper/obj/
+AIHelper.Tests/bin/
+AIHelper.Tests/obj/
 *.user
 *.suo
