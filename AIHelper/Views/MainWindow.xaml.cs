@@ -147,9 +147,14 @@ namespace AIHelper.Views
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (_settings.Actions.Count == 0) return;
-                _selectionToolbar.ShowAt(selectedText, screenPosition, _settings.Actions,
-                    _settings.SelectionToolbarAutoHideSeconds);
+                int copyMode = _settings?.SelectionToolbarCopyMode ?? 0;
+                bool hasActions = _settings?.Actions != null && _settings.Actions.Count > 0;
+                if (hasActions || copyMode > 0)
+                {
+                    int autoHideSeconds = _settings.SelectionToolbarAutoHideSeconds > 0 ? _settings.SelectionToolbarAutoHideSeconds : 3;
+                    _selectionToolbar?.ShowAt(selectedText, screenPosition, _settings.Actions,
+                        autoHideSeconds, copyMode);
+                }
             }));
         }
 
@@ -643,7 +648,6 @@ namespace AIHelper.Views
         {
             var service = TextSelectionService.Instance;
             service.IsEnabled = _settings.EnableSelectionToolbar;
-            service.EnableClipboardEnhancement = _settings.EnableClipboardEnhancementToolbar;
             service.AppScopeMode = _settings.SelectionAppScopeMode;
             service.AppScopeApps = _settings.SelectionAppScopeApps ?? "";
             if (_settings.EnableSelectionToolbar) service.Install(); else service.Uninstall();

@@ -1,0 +1,182 @@
+<Window x:Class="AIHelper.Views.AppSelectionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="选择应用" 
+        Height="620" Width="560" MinHeight="450" MinWidth="480"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource AppBackground}" Foreground="{StaticResource AppForeground}"
+        Icon="/icon.ico" WindowStyle="ToolWindow">
+
+    <Window.Resources>
+        <!-- 紧凑方块复选框样式 -->
+        <Style x:Key="RowCheckBoxStyle" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Box" Width="18" Height="18" CornerRadius="4"
+                                Background="{StaticResource SurfaceBackground}"
+                                BorderBrush="{StaticResource AppBorderLight}" BorderThickness="1.5"
+                                SnapsToDevicePixels="True">
+                            <Path x:Name="CheckMark" Data="{StaticResource IconCheck}"
+                                  Fill="#FFFFFF" Stretch="Uniform" Width="11" Height="11"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Visibility="Collapsed"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource AppAccent}"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AppAccent}"/>
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AppAccentHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 顶部搜索栏与过滤开关 -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            
+            <Grid Grid.Row="0" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="txtSearch" Grid.Column="0" 
+                         Padding="10,7" Margin="0,0,10,0" FontSize="13" VerticalContentAlignment="Center"
+                         ToolTip="按应用名、进程名或窗口标题搜索"
+                         TextChanged="TxtSearch_TextChanged"/>
+                <Button x:Name="btnRefresh" Grid.Column="1" 
+                        Content="🔄 刷新" Click="BtnRefresh_Click" Width="80" Padding="8,6"/>
+            </Grid>
+
+            <CheckBox x:Name="chkOnlyWindowApps" Grid.Row="1" 
+                      Content="仅显示有可见窗口的应用" 
+                      IsChecked="True" FontSize="12.5" VerticalContentAlignment="Center"
+                      Click="ChkOnlyWindowApps_Click"/>
+        </Grid>
+
+        <!-- 应用列表 -->
+        <Border Grid.Row="1" Background="{StaticResource PanelBackground}" BorderBrush="{StaticResource AppBorder}"
+                BorderThickness="1" CornerRadius="8">
+            <Grid>
+                <ListView x:Name="lvApps" Background="Transparent" BorderThickness="0"
+                          Foreground="{StaticResource AppForeground}"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                          SelectionMode="Multiple" MouseDoubleClick="LvApps_MouseDoubleClick"
+                          Padding="4">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Margin" Value="2,2"/>
+                            <Setter Property="Padding" Value="8,6"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListViewItem">
+                                        <Border x:Name="Bd" Background="{TemplateBinding Background}" 
+                                                BorderBrush="{StaticResource AppBorder}" BorderThickness="0,0,0,1" 
+                                                Padding="{TemplateBinding Padding}" CornerRadius="6">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceSubtle}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceHover}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="2,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" 
+                                          Style="{StaticResource RowCheckBoxStyle}"
+                                          VerticalAlignment="Center" Margin="0,0,12,0"/>
+
+                                <Border Grid.Column="1" Width="32" Height="32" Margin="0,0,12,0" VerticalAlignment="Center">
+                                    <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Border>
+
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding AppName}" FontWeight="SemiBold" Foreground="{StaticResource AppForeground}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                        <Border Background="{StaticResource SurfaceSubtle}" BorderBrush="{StaticResource AppBorder}" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,0,8,0">
+                                            <TextBlock Text="{Binding ProcessName}" Foreground="{StaticResource AppAccentHover}" FontFamily="Consolas, Segoe UI" FontSize="11"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding MainWindowTitle}" Foreground="{StaticResource MutedForeground}" FontSize="11.5" TextTrimming="CharacterEllipsis" MaxWidth="320" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <!-- 空状态提示 -->
+                <TextBlock x:Name="tbEmptyHint" 
+                           Text="未找到匹配的运行中应用" 
+                           Foreground="{StaticResource MutedForeground}" FontSize="13"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" 
+                           Visibility="Collapsed"/>
+            </Grid>
+        </Border>
+
+        <!-- 选择快捷控制与数量提示 -->
+        <Grid Grid.Row="2" Margin="0,12,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                <Button Content="全选" Click="BtnSelectAll_Click" Margin="0,0,6,0" Padding="10,4" FontSize="12"/>
+                <Button Content="反选" Click="BtnInvertSelect_Click" Margin="0,0,6,0" Padding="10,4" FontSize="12"/>
+                <Button Content="清空" Click="BtnClearSelect_Click" Padding="10,4" FontSize="12"/>
+            </StackPanel>
+
+            <TextBlock x:Name="tbSelectedCount" Grid.Column="1" 
+                       HorizontalAlignment="Right" VerticalAlignment="Center" 
+                       Foreground="{StaticResource MutedForeground}" FontSize="12.5"/>
+        </Grid>
+
+        <!-- 底部确定/取消按钮 -->
+        <Border Grid.Row="3" BorderBrush="{StaticResource AppBorder}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="btnAppend" Content="追加到列表" Click="BtnAppend_Click"
+                        Margin="0,0,10,0" Padding="14,7" Style="{StaticResource AccentButton}"/>
+                <Button x:Name="btnReplace" Content="覆盖原列表" Click="BtnReplace_Click"
+                        Margin="0,0,10,0" Padding="14,7"/>
+                <Button Content="取消" Click="BtnCancel_Click" Width="76" Padding="12,7"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

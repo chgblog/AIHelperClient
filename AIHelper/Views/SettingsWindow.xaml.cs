@@ -40,12 +40,21 @@ namespace AIHelper.Views
             dgProviders.ItemsSource = _settings.Providers;
             dgActions.ItemsSource = _settings.Actions;
 
-            chkSelectionToolbar.IsChecked = _settings.EnableSelectionToolbar;
-            chkClipboardEnhancement.IsChecked = _settings.EnableClipboardEnhancementToolbar;
-            cmbScope.SelectedIndex = Math.Max(0, Math.Min(2, _settings.SelectionAppScopeMode));
-            txtScopeApps.Text = _settings.SelectionAppScopeApps ?? "";
-            txtAutoHideSeconds.Text = _settings.SelectionToolbarAutoHideSeconds.ToString();
-            UpdateSelectionControlState();
+            chkEnableSelectionToolbar.IsChecked = _settings.EnableSelectionToolbar;
+            int copyMode = _settings.SelectionToolbarCopyMode;
+            if (copyMode == 1) cbiCopyFirst.IsSelected = true;
+            else if (copyMode == 2) cbiCopyLast.IsSelected = true;
+            else cbiCopyDisabled.IsSelected = true;
+
+            int mode = _settings.SelectionAppScopeMode;
+            if (mode == 1) rbScopeInclude.IsChecked = true;
+            else if (mode == 2) rbScopeExclude.IsChecked = true;
+            else rbScopeAll.IsChecked = true;
+
+            txtSelectionAppScopeApps.Text = _settings.SelectionAppScopeApps ?? "";
+            txtSelectionToolbarAutoHideSeconds.Text = (_settings.SelectionToolbarAutoHideSeconds > 0 ? _settings.SelectionToolbarAutoHideSeconds : 3).ToString();
+            UpdateSelectionToolbarControlStates();
+            UpdateAutoHideTip();
         }
 
         private void TxtPanelHotkey_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -218,17 +227,87 @@ namespace AIHelper.Views
             dgActions.SelectedItem = selected;
         }
 
-        private void SelectionSettingChanged(object sender, RoutedEventArgs e) => UpdateSelectionControlState();
-        private void Scope_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSelectionControlState();
-
-        private void UpdateSelectionControlState()
+        private void ChkEnableSelectionToolbar_Click(object sender, RoutedEventArgs e)
         {
-            if (chkSelectionToolbar == null || cmbScope == null) return;
-            var enabled = chkSelectionToolbar.IsChecked == true;
-            chkClipboardEnhancement.IsEnabled = enabled;
-            cmbScope.IsEnabled = enabled;
-            txtScopeApps.IsEnabled = enabled && cmbScope.SelectedIndex != 0;
-            txtAutoHideSeconds.IsEnabled = enabled;
+            UpdateSelectionToolbarControlStates();
+        }
+
+        private void RbScope_CheckedChanged(object sender, RoutedEventArgs e)
+        {
+            UpdateSelectionToolbarControlStates();
+        }
+
+        private void TxtSelectionToolbarAutoHideSeconds_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            UpdateAutoHideTip();
+        }
+
+        private void UpdateAutoHideTip()
+        {
+            if (tbSelectionToolbarAutoHideTip == null) return;
+            int sec = 3;
+            if (txtSelectionToolbarAutoHideSeconds != null && int.TryParse(txtSelectionToolbarAutoHideSeconds.Text?.Trim(), out int parsed) && parsed > 0)
+            {
+                sec = parsed;
+            }
+            tbSelectionToolbarAutoHideTip.Text = $"工具条弹出后，鼠标移开超过 {sec} 秒未操作将自动隐藏。";
+        }
+
+        private void UpdateSelectionToolbarControlStates()
+        {
+            bool isSelectionEnabled = chkEnableSelectionToolbar?.IsChecked == true;
+            if (tbSelectionToolbarCopy != null)
+                tbSelectionToolbarCopy.IsEnabled = isSelectionEnabled;
+            if (cmbSelectionToolbarCopy != null)
+                cmbSelectionToolbarCopy.IsEnabled = isSelectionEnabled;
+
+            if (rbScopeAll != null) rbScopeAll.IsEnabled = isSelectionEnabled;
+            if (rbScopeInclude != null) rbScopeInclude.IsEnabled = isSelectionEnabled;
+            if (rbScopeExclude != null) rbScopeExclude.IsEnabled = isSelectionEnabled;
+
+            bool isCustomScope = isSelectionEnabled && (rbScopeInclude?.IsChecked == true || rbScopeExclude?.IsChecked == true);
+            if (txtSelectionAppScopeApps != null)
+                txtSelectionAppScopeApps.IsEnabled = isCustomScope;
+            if (btnSelectApps != null)
+                btnSelectApps.IsEnabled = isCustomScope;
+
+            if (txtSelectionToolbarAutoHideSeconds != null)
+                txtSelectionToolbarAutoHideSeconds.IsEnabled = isSelectionEnabled;
+            if (tbSelectionToolbarAutoHideTip != null)
+                tbSelectionToolbarAutoHideTip.IsEnabled = isSelectionEnabled;
+        }
+
+        private void BtnSelectApps_Click(object sender, RoutedEventArgs e)
+        {
+            string currentText = txtSelectionAppScopeApps.Text ?? "";
+            var dialog = new AppSelectionWindow(currentText)
+            {
+                Owner = this
+            };
+
+            if (dialog.ShowDialog() == true && dialog.SelectedProcessNames != null)
+            {
+                if (dialog.ResultMode == AppSelectionResultMode.Replace)
+                {
+                    txtSelectionAppScopeApps.Text = string.Join("\n", dialog.SelectedProcessNames);
+                }
+                else
+                {
+                    var existingItems = (txtSelectionAppScopeApps.Text ?? "")
+                        .Split(new[] { '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Select(s => s.Trim())
+                        .Where(s => !string.IsNullOrEmpty(s))
+                        .ToList();
+
+                    var newSet = new HashSet<string>(existingItems, StringComparer.OrdinalIgnoreCase);
+                    foreach (var app in dialog.SelectedProcessNames)
+                    {
+                        newSet.Add(app);
+                    }
+
+                    txtSelectionAppScopeApps.Text = string.Join("\n", newSet);
+                }
+            }
         }
 
         private void BtnSave_Click(object sender, RoutedEventArgs e)
@@ -257,12 +336,27 @@ namespace AIHelper.Views
             }
             _settings.PanelHotkeyModifiers = _panelModifiers;
             _settings.PanelHotkeyKey = _panelKey;
-            _settings.EnableSelectionToolbar = chkSelectionToolbar.IsChecked == true;
-            _settings.EnableClipboardEnhancementToolbar = chkClipboardEnhancement.IsChecked == true;
-            _settings.SelectionAppScopeMode = Math.Max(0, cmbScope.SelectedIndex);
-            _settings.SelectionAppScopeApps = txtScopeApps.Text?.Trim() ?? "";
-            _settings.SelectionToolbarAutoHideSeconds = int.TryParse(txtAutoHideSeconds.Text, out var seconds) && seconds > 0
-                ? seconds : 4;
+            _settings.EnableSelectionToolbar = chkEnableSelectionToolbar.IsChecked == true;
+
+            int copyMode = 0;
+            if (cbiCopyFirst.IsSelected) copyMode = 1;
+            else if (cbiCopyLast.IsSelected) copyMode = 2;
+            _settings.SelectionToolbarCopyMode = copyMode;
+
+            if (int.TryParse(txtSelectionToolbarAutoHideSeconds.Text?.Trim(), out var autoHideSec) && autoHideSec > 0)
+            {
+                _settings.SelectionToolbarAutoHideSeconds = autoHideSec;
+            }
+            else
+            {
+                _settings.SelectionToolbarAutoHideSeconds = 3;
+            }
+
+            int appScopeMode = 0;
+            if (rbScopeInclude.IsChecked == true) appScopeMode = 1;
+            else if (rbScopeExclude.IsChecked == true) appScopeMode = 2;
+            _settings.SelectionAppScopeMode = appScopeMode;
+            _settings.SelectionAppScopeApps = txtSelectionAppScopeApps.Text?.Trim() ?? "";
 
             var active = _settings.GetActiveProvider() ?? _settings.Providers[0];
             SetActiveProvider(active);

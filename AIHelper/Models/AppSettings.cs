@@ -20,10 +20,13 @@ namespace AIHelper.Models
         public double WindowHeight { get; set; } = 820;
 
         public bool EnableSelectionToolbar { get; set; } = true;
-        public bool EnableClipboardEnhancementToolbar { get; set; }
+        /// <summary>
+        /// 划词工具条是否增加复制按钮 (0: 不开启 [默认], 1: 开启且在第一个, 2: 开启且在最后一个)
+        /// </summary>
+        public int SelectionToolbarCopyMode { get; set; } = 0;
         public int SelectionAppScopeMode { get; set; }
         public string SelectionAppScopeApps { get; set; } = "";
-        public int SelectionToolbarAutoHideSeconds { get; set; } = 4;
+        public int SelectionToolbarAutoHideSeconds { get; set; } = 3;
 
         public AiProvider GetActiveProvider()
         {

@@ -99,28 +99,45 @@
             <TabItem Header="🖱️ 划词工具条">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20">
                     <StackPanel MaxWidth="680" HorizontalAlignment="Left">
-                        <TextBlock Text="全局划选悬浮工具条" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AppAccent}" Margin="0,0,0,14"/>
-                        <CheckBox x:Name="chkSelectionToolbar" Content="启用全局划词弹出悬浮工具条" Margin="0,0,0,14"
-                                  Click="SelectionSettingChanged"/>
-                        <CheckBox x:Name="chkClipboardEnhancement" Content="无法通过 UI 自动化读取选中文本时，尝试剪贴板增强模式"
-                                  Margin="26,0,0,24"/>
+                        <TextBlock Text="划词工具条" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AppAccent}" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="chkEnableSelectionToolbar" Content="启用划词弹出悬浮工具条" Margin="0,5,0,0"
+                                  Click="ChkEnableSelectionToolbar_Click"/>
+                        <TextBlock Text="在任意软件中鼠标划选文字后，在鼠标附近弹出快捷工具条" Margin="20,5,0,14" Foreground="{StaticResource MutedForeground}" FontSize="12" TextWrapping="Wrap"/>
 
-                        <TextBlock Text="生效应用范围" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AppAccent}" Margin="0,0,0,8"/>
-                        <ComboBox x:Name="cmbScope" Width="220" HorizontalAlignment="Left" SelectionChanged="Scope_SelectionChanged"
-                                  Margin="0,0,0,10">
-                            <ComboBoxItem Content="全部应用生效"/>
-                            <ComboBoxItem Content="仅在指定应用生效"/>
-                            <ComboBoxItem Content="排除指定应用"/>
-                        </ComboBox>
-                        <TextBox x:Name="txtScopeApps" Height="100" Width="440" HorizontalAlignment="Left" AcceptsReturn="True"
-                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                                 ToolTip="每行填写一个进程名，例如 notepad.exe 或 code.exe" Margin="0,0,0,20"/>
-
-                        <TextBlock Text="自动隐藏延时" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AppAccent}" Margin="0,0,0,8"/>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBox x:Name="txtAutoHideSeconds" Width="60" HorizontalContentAlignment="Center"/>
-                            <TextBlock Text="秒（无操作后自动消失）" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{StaticResource MutedForeground}"/>
+                        <StackPanel Orientation="Horizontal" Margin="20,5,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="tbSelectionToolbarCopy" Text="划词工具条增加复制：" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <ComboBox x:Name="cmbSelectionToolbarCopy" Width="180" HorizontalAlignment="Left">
+                                <ComboBoxItem x:Name="cbiCopyDisabled" Content="不开启" Tag="0"/>
+                                <ComboBoxItem x:Name="cbiCopyFirst" Content="开启且在第一个" Tag="1"/>
+                                <ComboBoxItem x:Name="cbiCopyLast" Content="开启且在最后一个" Tag="2"/>
+                            </ComboBox>
                         </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="20,12,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="工具条自动消失时间：" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBox x:Name="txtSelectionToolbarAutoHideSeconds" Width="60" Padding="5,3" HorizontalContentAlignment="Center" VerticalAlignment="Center" TextChanged="TxtSelectionToolbarAutoHideSeconds_TextChanged"/>
+                        </StackPanel>
+                        <TextBlock x:Name="tbSelectionToolbarAutoHideTip" Margin="20,5,0,0" Foreground="{StaticResource MutedForeground}" FontSize="12" TextWrapping="Wrap"/>
+
+                        <Border Height="1" Background="{StaticResource AppBorder}" Margin="0,16,0,16"/>
+
+                        <TextBlock Text="划词弹出应用范围" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource AppAccent}" Margin="0,0,0,10"/>
+                        
+                        <StackPanel Margin="0,0,0,10">
+                            <RadioButton x:Name="rbScopeAll" GroupName="AppScopeGroup" Content="全部应用生效" Foreground="{StaticResource AppForeground}" Margin="0,4,0,4" Checked="RbScope_CheckedChanged"/>
+                            <RadioButton x:Name="rbScopeInclude" GroupName="AppScopeGroup" Content="仅在指定应用中生效" Foreground="{StaticResource AppForeground}" Margin="0,4,0,4" Checked="RbScope_CheckedChanged"/>
+                            <RadioButton x:Name="rbScopeExclude" GroupName="AppScopeGroup" Content="在指定应用中排除" Foreground="{StaticResource AppForeground}" Margin="0,4,0,4" Checked="RbScope_CheckedChanged"/>
+                        </StackPanel>
+
+                        <Grid Margin="0,5,0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="进程名列表（每行或逗号分隔，如 notepad.exe, chrome.exe）：" Foreground="{StaticResource MutedForeground}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <Button x:Name="btnSelectApps" Grid.Column="1" Content="选择应用..." Click="BtnSelectApps_Click" Padding="12,5" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </Grid>
+                        <TextBox x:Name="txtSelectionAppScopeApps" Height="90" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="8,6" Margin="0,5,0,5"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

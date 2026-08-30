@@ -22,6 +22,7 @@ namespace AIHelper.Views
         private Point _currentScreenPos;
         private bool _isExpanded;
         private int _autoHideSeconds = 3;
+        private int _copyMode = 0;
         private const int MaxInitialActions = 5;
 
         public event Action<ActionItem, string> ActionRequested;
@@ -35,13 +36,14 @@ namespace AIHelper.Views
             _autoHideTimer.Tick += (s, e) => HideToolbar();
         }
 
-        public void ShowAt(string text, Point screenPos, List<ActionItem> actions, int autoHideSeconds = 3)
+        public void ShowAt(string text, Point screenPos, List<ActionItem> actions, int autoHideSeconds = 3, int copyMode = 0)
         {
             _autoHideSeconds = autoHideSeconds > 0 ? autoHideSeconds : 3;
             _selectedText = text;
             _actions = actions?.OrderBy(a => a.SortOrder).ToList();
             _currentScreenPos = screenPos;
             _isExpanded = false;
+            _copyMode = copyMode;
 
             BuildButtons();
             PositionWindow(_currentScreenPos);
@@ -67,59 +69,108 @@ namespace AIHelper.Views
         private void BuildButtons()
         {
             buttonPanel.Children.Clear();
-            if (_actions == null || _actions.Count == 0) return;
+            bool hasActions = _actions != null && _actions.Count > 0;
+            if (!hasActions && _copyMode == 0) return;
 
             bool isFirst = true;
-            bool hasMore = _actions.Count > MaxInitialActions && !_isExpanded;
-            var displayActions = hasMore ? _actions.Take(MaxInitialActions) : _actions;
 
-            foreach (var action in displayActions)
+            Button CreateCopyButton()
+            {
+                var btn = new Button
+                {
+                    Content = "📋 复制",
+                    Style = (Style)FindResource("ToolbarButtonStyle")
+                };
+
+                btn.Click += (s, e) =>
+                {
+                    try
+                    {
+                        ClipboardService.SetText(_selectedText);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError("SelectionToolbarWindow: Copy failed.", ex);
+                    }
+                    HideToolbar();
+                };
+
+                return btn;
+            }
+
+            // 1. 复制按钮在首位
+            if (_copyMode == 1)
+            {
+                buttonPanel.Children.Add(CreateCopyButton());
+                isFirst = false;
+            }
+
+            // 2. 快捷动作按钮
+            if (hasActions)
+            {
+                bool hasMore = _actions.Count > MaxInitialActions && !_isExpanded;
+                var displayActions = hasMore ? _actions.Take(MaxInitialActions) : _actions;
+
+                foreach (var action in displayActions)
+                {
+                    if (!isFirst)
+                    {
+                        var sep = new Rectangle { Style = (Style)FindResource("SeparatorStyle") };
+                        buttonPanel.Children.Add(sep);
+                    }
+
+                    var icon = GetActionIcon(action);
+                    var btn = new Button
+                    {
+                        Content = (string.IsNullOrEmpty(icon) ? "" : icon + " ") + action.Name,
+                        Tag = action,
+                        Style = (Style)FindResource("ToolbarButtonStyle")
+                    };
+
+                    btn.Click += (s, e) =>
+                    {
+                        ActionRequested?.Invoke(action, _selectedText);
+                        HideToolbar();
+                    };
+
+                    buttonPanel.Children.Add(btn);
+                    isFirst = false;
+                }
+
+                if (hasMore)
+                {
+                    var sep = new Rectangle { Style = (Style)FindResource("SeparatorStyle") };
+                    buttonPanel.Children.Add(sep);
+
+                    var moreBtn = new Button
+                    {
+                        Content = "更多 ▾",
+                        Style = (Style)FindResource("ToolbarButtonStyle")
+                    };
+
+                    moreBtn.Click += (s, e) =>
+                    {
+                        _isExpanded = true;
+                        BuildButtons();
+                        PositionWindow(_currentScreenPos);
+                        _autoHideTimer.Interval = TimeSpan.FromSeconds(_autoHideSeconds);
+                        StartAutoHideTimer();
+                    };
+
+                    buttonPanel.Children.Add(moreBtn);
+                    isFirst = false;
+                }
+            }
+
+            // 3. 复制按钮在末位
+            if (_copyMode == 2)
             {
                 if (!isFirst)
                 {
                     var sep = new Rectangle { Style = (Style)FindResource("SeparatorStyle") };
                     buttonPanel.Children.Add(sep);
                 }
-
-                var icon = GetActionIcon(action);
-                var btn = new Button
-                {
-                    Content = (string.IsNullOrEmpty(icon) ? "" : icon + " ") + action.Name,
-                    Tag = action,
-                    Style = (Style)FindResource("ToolbarButtonStyle")
-                };
-
-                btn.Click += (s, e) =>
-                {
-                    ActionRequested?.Invoke(action, _selectedText);
-                    HideToolbar();
-                };
-
-                buttonPanel.Children.Add(btn);
-                isFirst = false;
-            }
-
-            if (hasMore)
-            {
-                var sep = new Rectangle { Style = (Style)FindResource("SeparatorStyle") };
-                buttonPanel.Children.Add(sep);
-
-                var moreBtn = new Button
-                {
-                    Content = "更多 ▾",
-                    Style = (Style)FindResource("ToolbarButtonStyle")
-                };
-
-                moreBtn.Click += (s, e) =>
-                {
-                    _isExpanded = true;
-                    BuildButtons();
-                    PositionWindow(_currentScreenPos);
-                    _autoHideTimer.Interval = TimeSpan.FromSeconds(_autoHideSeconds);
-                    StartAutoHideTimer();
-                };
-
-                buttonPanel.Children.Add(moreBtn);
+                buttonPanel.Children.Add(CreateCopyButton());
             }
         }
 
