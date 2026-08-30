@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      tag_name:
+        description: '输入要发布的版本号 (例如 v1.0.0，留空则仅编译不发布)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -55,8 +60,9 @@ jobs:
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag_name != ''
         with:
+          tag_name: ${{ inputs.tag_name }}
           files: |
             AIHelper.zip
             SHA256SUMS.txt
