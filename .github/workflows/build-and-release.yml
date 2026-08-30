@@ -10,6 +10,11 @@ on:
         description: '输入发布版本号 (例如 v1.0.0)'
         required: true
         default: 'v1.0.0'
+      release_notes:
+        description: '输入本次更新说明 / 更新日志内容 (留空则自动根据 Commit 生成)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -63,7 +68,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/') || inputs.tag_name != ''
         with:
           tag_name: ${{ inputs.tag_name || github.ref_name }}
+          body: ${{ inputs.release_notes }}
+          generate_release_notes: ${{ inputs.release_notes == '' }}
           files: |
             AIHelper.zip
             SHA256SUMS.txt
-          generate_release_notes: true
