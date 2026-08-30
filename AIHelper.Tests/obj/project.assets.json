@@ -15,7 +15,7 @@
           }
         }
       },
-      "AIHelper.Client/0.1.0": {
+      "AIHelper.Client/0.2.0": {
         "type": "project",
         "framework": ".NETFramework,Version=v4.8",
         "dependencies": {
@@ -43,7 +43,7 @@
           }
         }
       },
-      "AIHelper.Client/0.1.0": {
+      "AIHelper.Client/0.2.0": {
         "type": "project",
         "framework": ".NETFramework,Version=v4.8",
         "dependencies": {
@@ -89,7 +89,7 @@
         "packageIcon.png"
       ]
     },
-    "AIHelper.Client/0.1.0": {
+    "AIHelper.Client/0.2.0": {
       "type": "project",
       "path": "../AIHelper/AIHelper.csproj",
       "msbuildProject": "../AIHelper/AIHelper.csproj"
@@ -97,7 +97,7 @@
   },
   "projectFileDependencyGroups": {
     ".NETFramework,Version=v4.8": [
-      "AIHelper.Client >= 0.1.0"
+      "AIHelper.Client >= 0.2.0"
     ]
   },
   "packageFolders": {

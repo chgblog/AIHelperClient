@@ -125,6 +125,7 @@ namespace AIHelper.Views
                 var content = ClipboardService.GetText();
                 var prompt = BuildActionPrompt(action, content);
                 ShowAndActivate();
+                StartNewConversation();
                 _ = SendPromptAsync(prompt);
             }
         }
@@ -154,6 +155,7 @@ namespace AIHelper.Views
         private void SelectionToolbar_ActionRequested(ActionItem action, string selectedText)
         {
             ShowAndActivate();
+            StartNewConversation();
             _ = SendPromptAsync(BuildActionPrompt(action, selectedText));
         }
 
@@ -166,7 +168,11 @@ namespace AIHelper.Views
         private void ActionPanel_ActionSubmitted(ActionItem action, string text)
         {
             actionPanel.Visibility = Visibility.Collapsed;
-            if (action != null) _ = SendPromptAsync(BuildActionPrompt(action, text));
+            if (action != null)
+            {
+                StartNewConversation();
+                _ = SendPromptAsync(BuildActionPrompt(action, text));
+            }
         }
 
         private async Task SendPromptAsync(string prompt)
@@ -194,7 +200,8 @@ namespace AIHelper.Views
 
             var (aiCard, contentContainer, modelBadge, streamingIndicator) = AddAiMessageBubble(provider.Name + " / " + provider.Model);
 
-            _requestCts = new CancellationTokenSource();
+            var cts = new CancellationTokenSource();
+            _requestCts = cts;
             SetBusy(true);
             txtStatus.Text = $"正在请求 {provider.Name} ({provider.Model})...";
 
@@ -208,6 +215,7 @@ namespace AIHelper.Views
                     _conversation,
                     delta => Dispatcher.Invoke(() =>
                     {
+                        if (cts.IsCancellationRequested || _requestCts != cts) return;
                         sb.Append(delta);
                         // Throttle full markdown re-renders slightly for high-frequency streaming
                         if ((DateTime.UtcNow - lastRenderTime).TotalMilliseconds > 60)
@@ -218,7 +226,9 @@ namespace AIHelper.Views
                             ScrollToEnd();
                         }
                     }),
-                    _requestCts.Token);
+                    cts.Token);
+
+                if (cts.IsCancellationRequested || _requestCts != cts) return;
 
                 if (string.IsNullOrWhiteSpace(response)) response = sb.ToString();
                 if (string.IsNullOrWhiteSpace(response)) response = "未收到可显示的内容。";
@@ -234,6 +244,7 @@ namespace AIHelper.Views
             }
             catch (OperationCanceledException)
             {
+                if (_requestCts != cts) return;
                 streamingIndicator.Visibility = Visibility.Collapsed;
                 if (sb.Length > 0)
                 {
@@ -256,6 +267,7 @@ namespace AIHelper.Views
             }
             catch (Exception ex)
             {
+                if (_requestCts != cts) return;
                 streamingIndicator.Visibility = Visibility.Collapsed;
                 _conversation.Remove(userMessage);
                 contentContainer.Children.Clear();
@@ -271,10 +283,13 @@ namespace AIHelper.Views
             }
             finally
             {
-                _requestCts.Dispose();
-                _requestCts = null;
-                SetBusy(false);
-                ScrollToEnd();
+                if (_requestCts == cts)
+                {
+                    _requestCts = null;
+                    cts.Dispose();
+                    SetBusy(false);
+                    ScrollToEnd();
+                }
             }
         }
 
@@ -651,11 +666,18 @@ namespace AIHelper.Views
 
         private void StartNewConversation()
         {
-            _requestCts?.Cancel();
+            if (_requestCts != null)
+            {
+                var oldCts = _requestCts;
+                _requestCts = null;
+                try { oldCts.Cancel(); } catch { }
+                try { oldCts.Dispose(); } catch { }
+            }
             _conversation.Clear();
             conversationPanel.Children.Clear();
             conversationPanel.Children.Add(emptyState);
             emptyState.Visibility = Visibility.Visible;
+            SetBusy(false);
             txtStatus.Text = "就绪";
             txtPrompt.Focus();
         }
