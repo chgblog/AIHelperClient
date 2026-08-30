@@ -43,6 +43,20 @@ dotnet build AIHelper/AIHelper.csproj -c Release
 
 输出程序为 `AIHelper/bin/x64/Release/net48/AIHelper.Client.exe`。
 
+## 验证下载文件由Github Action通过源码自动编译打包
+
+- **校验文件哈希（Windows PowerShell）：**
+
+```
+Get-FileHash .\AIHelper.zip -Algorithm SHA256
+```
+
+- **验证 GitHub 官方构建存证**（使用 GitHub CLI）：
+
+```
+gh attestation verify AIHelper.zip --repo chgblog/AIHelperClient
+```
+
 ## 🔗 友情链接 
 
 - **[linux.do](https://linux.do)** - 没事儿就想去逛逛的社区
