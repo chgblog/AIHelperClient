@@ -91,7 +91,6 @@ namespace AIHelper.Views
                 Name = "新提供商",
                 Protocol = AiProviderProtocols.OpenAi,
                 BaseUrl = AiProviderProtocols.GetDefaultBaseUrl(AiProviderProtocols.OpenAi),
-                Model = "gpt-4o-mini",
                 IsActive = _settings.Providers.Count == 0
             };
             var dialog = new ProviderEditWindow(provider, txtProxy.Text) { Owner = this };

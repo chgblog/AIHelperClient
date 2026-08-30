@@ -101,7 +101,8 @@
     ]
   },
   "packageFolders": {
-    "C:\\Users\\COLORFUL\\.nuget\\packages": {}
+    "C:\\Users\\COLORFUL\\.nuget\\packages\\": {},
+    "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {}
   },
   "project": {
     "version": "1.0.0",
@@ -109,18 +110,23 @@
       "projectUniqueName": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper.Tests\\AIHelper.Tests.csproj",
       "projectName": "AIHelper.Tests",
       "projectPath": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper.Tests\\AIHelper.Tests.csproj",
-      "packagesPath": "C:\\Users\\COLORFUL\\.nuget\\packages",
+      "packagesPath": "C:\\Users\\COLORFUL\\.nuget\\packages\\",
       "outputPath": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper.Tests\\obj\\",
       "projectStyle": "PackageReference",
+      "fallbackFolders": [
+        "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+      ],
       "configFilePaths": [
-        "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\NuGet.Local.Config"
+        "C:\\Users\\COLORFUL\\AppData\\Roaming\\NuGet\\NuGet.Config",
+        "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+        "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
       ],
       "originalTargetFrameworks": [
         "net48"
       ],
       "sources": {
-        "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {},
-        "C:\\Users\\COLORFUL\\.nuget\\packages": {}
+        "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+        "https://api.nuget.org/v3/index.json": {}
       },
       "frameworks": {
         "net48": {

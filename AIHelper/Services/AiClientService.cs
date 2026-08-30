@@ -22,6 +22,18 @@ namespace AIHelper.Services
         private const int MaxErrorCharacters = 4096;
         private readonly HttpClient _httpClient;
 
+        static AiClientService()
+        {
+            try
+            {
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning("设置 ServicePointManager.SecurityProtocol 失败: " + ex.Message);
+            }
+        }
+
         public AiClientService(string proxyServer = null)
         {
             var handler = new HttpClientHandler
@@ -31,18 +43,38 @@ namespace AIHelper.Services
                 UseCookies = false,
                 CheckCertificateRevocationList = true
             };
-            if (!string.IsNullOrWhiteSpace(proxyServer))
+            var resolvedProxy = ResolveProxyServer(proxyServer);
+            if (!string.IsNullOrWhiteSpace(resolvedProxy))
             {
-                if (!Uri.TryCreate(proxyServer.Trim(), UriKind.Absolute, out var proxyUri) ||
+                if (!Uri.TryCreate(resolvedProxy.Trim(), UriKind.Absolute, out var proxyUri) ||
                     (proxyUri.Scheme != Uri.UriSchemeHttp && proxyUri.Scheme != Uri.UriSchemeHttps) ||
                     !string.IsNullOrEmpty(proxyUri.UserInfo))
                 {
                     throw new ArgumentException("代理地址必须是有效的 HTTP/HTTPS 地址，且不能包含用户名或密码。", nameof(proxyServer));
                 }
-                handler.Proxy = new WebProxy(proxyUri);
+                var webProxy = new WebProxy(proxyUri)
+                {
+                    BypassProxyOnLocal = true
+                };
+                handler.Proxy = webProxy;
                 handler.UseProxy = true;
             }
             _httpClient = new HttpClient(handler) { Timeout = RequestTimeout };
+        }
+
+        private static string ResolveProxyServer(string explicitProxy)
+        {
+            if (!string.IsNullOrWhiteSpace(explicitProxy)) return explicitProxy;
+
+            // Fallback to standard environment variables if not configured explicitly
+            var envProxy = Environment.GetEnvironmentVariable("HTTPS_PROXY")
+                ?? Environment.GetEnvironmentVariable("https_proxy")
+                ?? Environment.GetEnvironmentVariable("ALL_PROXY")
+                ?? Environment.GetEnvironmentVariable("all_proxy")
+                ?? Environment.GetEnvironmentVariable("HTTP_PROXY")
+                ?? Environment.GetEnvironmentVariable("http_proxy");
+
+            return string.IsNullOrWhiteSpace(envProxy) ? null : envProxy.Trim();
         }
 
         public Task<string> StreamCompletionAsync(
@@ -357,13 +389,15 @@ namespace AIHelper.Services
 
             var result = new StringBuilder();
             using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
-            using (var reader = new StreamReader(stream))
+            using (var reader = new StreamReader(stream, Encoding.UTF8))
             {
-                while (!reader.EndOfStream)
+                while (true)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var line = await reader.ReadLineAsync().ConfigureAwait(false);
-                    if (line != null && line.Length > MaxSseLineCharacters)
+                    if (line == null) break;
+
+                    if (line.Length > MaxSseLineCharacters)
                         throw new InvalidOperationException("流式响应单行数据过大，已中止读取。");
                     if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
                     var data = line.Substring(5).Trim();
@@ -381,32 +415,73 @@ namespace AIHelper.Services
 
         private static string ExtractOpenAiDelta(string json)
         {
-            var root = JObject.Parse(json);
-            return (string)root.SelectToken("choices[0].delta.content") ?? (string)root.SelectToken("choices[0].text") ?? "";
+            try
+            {
+                var root = JObject.Parse(json);
+                return (string)root.SelectToken("choices[0].delta.content")
+                    ?? (string)root.SelectToken("choices[0].delta.reasoning_content")
+                    ?? (string)root.SelectToken("choices[0].text")
+                    ?? "";
+            }
+            catch
+            {
+                return "";
+            }
         }
 
         private static string ExtractOpenAiContent(string json)
         {
-            var root = JObject.Parse(json);
-            return (string)root.SelectToken("choices[0].message.content") ?? (string)root.SelectToken("choices[0].text") ?? "";
+            try
+            {
+                var root = JObject.Parse(json);
+                return (string)root.SelectToken("choices[0].message.content")
+                    ?? (string)root.SelectToken("choices[0].message.reasoning_content")
+                    ?? (string)root.SelectToken("choices[0].text")
+                    ?? "";
+            }
+            catch
+            {
+                return "";
+            }
         }
 
         private static string ExtractAnthropicDelta(string json)
         {
-            var root = JObject.Parse(json);
-            return (string)root.SelectToken("delta.text") ?? "";
+            try
+            {
+                var root = JObject.Parse(json);
+                return (string)root.SelectToken("delta.text") ?? "";
+            }
+            catch
+            {
+                return "";
+            }
         }
 
         private static string ExtractAnthropicContent(string json)
         {
-            var root = JObject.Parse(json);
-            return (string)root.SelectToken("content[0].text") ?? "";
+            try
+            {
+                var root = JObject.Parse(json);
+                return (string)root.SelectToken("content[0].text") ?? "";
+            }
+            catch
+            {
+                return "";
+            }
         }
 
         private static string ExtractGeminiContent(string json)
         {
-            var root = JObject.Parse(json);
-            return (string)root.SelectToken("candidates[0].content.parts[0].text") ?? "";
+            try
+            {
+                var root = JObject.Parse(json);
+                return (string)root.SelectToken("candidates[0].content.parts[0].text") ?? "";
+            }
+            catch
+            {
+                return "";
+            }
         }
 
         private static async Task<Exception> CreateApiExceptionAsync(HttpResponseMessage response)

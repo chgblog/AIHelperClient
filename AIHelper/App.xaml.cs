@@ -44,6 +44,15 @@ namespace AIHelper
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            try
+            {
+                System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12 | System.Net.SecurityProtocolType.Tls11 | System.Net.SecurityProtocolType.Tls;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning("Failed to initialize SecurityProtocol: " + ex.Message);
+            }
+
             SetupExceptionHandling();
             Logger.LogInfo($"App starting up with args: {string.Join(" ", e.Args)}");
 
