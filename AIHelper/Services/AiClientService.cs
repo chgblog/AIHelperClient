@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -77,7 +78,14 @@ namespace AIHelper.Services
             return string.IsNullOrWhiteSpace(envProxy) ? null : envProxy.Trim();
         }
 
-        public Task<string> StreamCompletionAsync(
+        public sealed class UsageAccumulator
+        {
+            public int? PromptTokens;
+            public int? CompletionTokens;
+            public int? TotalTokens;
+        }
+
+        public Task<AiCompletionResult> StreamCompletionAsync(
             AiProvider provider,
             IEnumerable<ChatMessage> messages,
             Action<string> onDelta,
@@ -113,7 +121,7 @@ namespace AIHelper.Services
             await GetModelsAsync(provider, cancellationToken).ConfigureAwait(false);
         }
 
-        private async Task<string> StreamOpenAiCompletionAsync(
+        private async Task<AiCompletionResult> StreamOpenAiCompletionAsync(
             AiProvider provider,
             IEnumerable<ChatMessage> messages,
             Action<string> onDelta,
@@ -124,17 +132,18 @@ namespace AIHelper.Services
             {
                 model = provider.Model.Trim(),
                 messages = messages.Select(m => new { role = m.Role, content = m.Content }).ToArray(),
-                stream = true
+                stream = true,
+                stream_options = new { include_usage = true }
             };
             using (var request = CreatePostRequest(provider, ResolveOpenAiChatEndpoint(provider.BaseUrl), payload))
             using (var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
             {
                 await EnsureSuccessAsync(response).ConfigureAwait(false);
-                return await ReadStreamingResponseAsync(response, onDelta, ExtractOpenAiDelta, ExtractOpenAiContent, cancellationToken).ConfigureAwait(false);
+                return await ReadStreamingResponseAsync(response, onDelta, ExtractOpenAiDelta, ExtractOpenAiContent, ExtractOpenAiUsage, cancellationToken).ConfigureAwait(false);
             }
         }
 
-        private async Task<string> StreamAnthropicCompletionAsync(
+        private async Task<AiCompletionResult> StreamAnthropicCompletionAsync(
             AiProvider provider,
             IEnumerable<ChatMessage> messages,
             Action<string> onDelta,
@@ -161,11 +170,11 @@ namespace AIHelper.Services
             using (var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
             {
                 await EnsureSuccessAsync(response).ConfigureAwait(false);
-                return await ReadStreamingResponseAsync(response, onDelta, ExtractAnthropicDelta, ExtractAnthropicContent, cancellationToken).ConfigureAwait(false);
+                return await ReadStreamingResponseAsync(response, onDelta, ExtractAnthropicDelta, ExtractAnthropicContent, ExtractAnthropicUsage, cancellationToken).ConfigureAwait(false);
             }
         }
 
-        private async Task<string> StreamGeminiCompletionAsync(
+        private async Task<AiCompletionResult> StreamGeminiCompletionAsync(
             AiProvider provider,
             IEnumerable<ChatMessage> messages,
             Action<string> onDelta,
@@ -192,7 +201,7 @@ namespace AIHelper.Services
             using (var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
             {
                 await EnsureSuccessAsync(response).ConfigureAwait(false);
-                return await ReadStreamingResponseAsync(response, onDelta, ExtractGeminiContent, ExtractGeminiContent, cancellationToken).ConfigureAwait(false);
+                return await ReadStreamingResponseAsync(response, onDelta, ExtractGeminiContent, ExtractGeminiContent, ExtractGeminiUsage, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -371,20 +380,50 @@ namespace AIHelper.Services
             if (!response.IsSuccessStatusCode) throw await CreateApiExceptionAsync(response).ConfigureAwait(false);
         }
 
-        private static async Task<string> ReadStreamingResponseAsync(
+        private static async Task<AiCompletionResult> ReadStreamingResponseAsync(
             HttpResponseMessage response,
             Action<string> onDelta,
             Func<string, string> deltaParser,
             Func<string, string> completeParser,
+            Action<string, UsageAccumulator> usageParser,
             CancellationToken cancellationToken)
         {
+            var stopwatch = Stopwatch.StartNew();
+            var usage = new UsageAccumulator();
+            TimeSpan firstTokenDuration = TimeSpan.Zero;
+            bool receivedFirstDelta = false;
+
             var mediaType = response.Content.Headers.ContentType?.MediaType ?? "";
             if (!mediaType.Contains("event-stream"))
             {
                 var body = await ReadContentAsync(response.Content, MaxResponseCharacters, cancellationToken).ConfigureAwait(false);
+                stopwatch.Stop();
+                var totalDuration = stopwatch.Elapsed;
+                firstTokenDuration = totalDuration;
+
                 var content = completeParser(body);
                 if (!string.IsNullOrEmpty(content)) onDelta?.Invoke(content);
-                return content;
+                if (usageParser != null) usageParser(body, usage);
+
+                int completionTokens = usage.CompletionTokens ?? EstimateTokenCount(content);
+                int? totalTokens = usage.TotalTokens;
+                if (!totalTokens.HasValue && usage.PromptTokens.HasValue && usage.CompletionTokens.HasValue)
+                {
+                    totalTokens = usage.PromptTokens.Value + usage.CompletionTokens.Value;
+                }
+
+                double tps = totalDuration.TotalSeconds > 0 ? completionTokens / totalDuration.TotalSeconds : completionTokens;
+
+                return new AiCompletionResult
+                {
+                    Content = content,
+                    PromptTokens = usage.PromptTokens,
+                    CompletionTokens = usage.CompletionTokens,
+                    TotalTokens = totalTokens,
+                    FirstTokenDuration = firstTokenDuration,
+                    TotalDuration = totalDuration,
+                    TokensPerSecond = Math.Max(0, tps)
+                };
             }
 
             var result = new StringBuilder();
@@ -402,15 +441,176 @@ namespace AIHelper.Services
                     if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
                     var data = line.Substring(5).Trim();
                     if (data == "[DONE]") break;
+
+                    if (usageParser != null) usageParser(data, usage);
+
                     var delta = deltaParser(data);
                     if (string.IsNullOrEmpty(delta)) continue;
+
+                    if (!receivedFirstDelta)
+                    {
+                        receivedFirstDelta = true;
+                        firstTokenDuration = stopwatch.Elapsed;
+                    }
+
                     result.Append(delta);
                     if (result.Length > MaxResponseCharacters)
                         throw new InvalidOperationException("响应内容过大，已中止读取。");
                     onDelta?.Invoke(delta);
                 }
             }
-            return result.ToString();
+
+            stopwatch.Stop();
+            var finalTotalDuration = stopwatch.Elapsed;
+            if (!receivedFirstDelta)
+            {
+                firstTokenDuration = finalTotalDuration;
+            }
+
+            var finalContent = result.ToString();
+            int finalCompletionTokens = usage.CompletionTokens ?? EstimateTokenCount(finalContent);
+            int? finalTotalTokens = usage.TotalTokens;
+            if (!finalTotalTokens.HasValue && usage.PromptTokens.HasValue && usage.CompletionTokens.HasValue)
+            {
+                finalTotalTokens = usage.PromptTokens.Value + usage.CompletionTokens.Value;
+            }
+
+            var genDuration = finalTotalDuration - firstTokenDuration;
+            double finalTps;
+            if (genDuration.TotalSeconds >= 0.05)
+            {
+                finalTps = finalCompletionTokens / genDuration.TotalSeconds;
+            }
+            else if (finalTotalDuration.TotalSeconds > 0)
+            {
+                finalTps = finalCompletionTokens / finalTotalDuration.TotalSeconds;
+            }
+            else
+            {
+                finalTps = finalCompletionTokens;
+            }
+
+            return new AiCompletionResult
+            {
+                Content = finalContent,
+                PromptTokens = usage.PromptTokens,
+                CompletionTokens = usage.CompletionTokens,
+                TotalTokens = finalTotalTokens,
+                FirstTokenDuration = firstTokenDuration,
+                TotalDuration = finalTotalDuration,
+                TokensPerSecond = Math.Max(0, finalTps)
+            };
+        }
+
+        public static void ExtractOpenAiUsage(string json, UsageAccumulator usage)
+        {
+            try
+            {
+                var root = JObject.Parse(json);
+                var u = root["usage"] as JObject;
+                if (u != null)
+                {
+                    var pt = u.Value<int?>("prompt_tokens");
+                    var ct = u.Value<int?>("completion_tokens");
+                    var tt = u.Value<int?>("total_tokens");
+                    if (pt.HasValue) usage.PromptTokens = pt.Value;
+                    if (ct.HasValue) usage.CompletionTokens = ct.Value;
+                    if (tt.HasValue) usage.TotalTokens = tt.Value;
+                    else if (pt.HasValue && ct.HasValue) usage.TotalTokens = pt.Value + ct.Value;
+                }
+            }
+            catch { }
+        }
+
+        public static void ExtractAnthropicUsage(string json, UsageAccumulator usage)
+        {
+            try
+            {
+                var root = JObject.Parse(json);
+                var msgUsage = root.SelectToken("message.usage") as JObject;
+                if (msgUsage != null)
+                {
+                    var it = msgUsage.Value<int?>("input_tokens");
+                    var ot = msgUsage.Value<int?>("output_tokens");
+                    if (it.HasValue) usage.PromptTokens = it.Value;
+                    if (ot.HasValue) usage.CompletionTokens = ot.Value;
+                }
+                var directUsage = root.SelectToken("usage") as JObject;
+                if (directUsage != null)
+                {
+                    var it = directUsage.Value<int?>("input_tokens");
+                    var ot = directUsage.Value<int?>("output_tokens");
+                    if (it.HasValue) usage.PromptTokens = it.Value;
+                    if (ot.HasValue) usage.CompletionTokens = ot.Value;
+                }
+                if (usage.PromptTokens.HasValue && usage.CompletionTokens.HasValue)
+                {
+                    usage.TotalTokens = usage.PromptTokens.Value + usage.CompletionTokens.Value;
+                }
+            }
+            catch { }
+        }
+
+        public static void ExtractGeminiUsage(string json, UsageAccumulator usage)
+        {
+            try
+            {
+                var root = JObject.Parse(json);
+                var u = root["usageMetadata"] as JObject;
+                if (u != null)
+                {
+                    var pt = u.Value<int?>("promptTokenCount");
+                    var ct = u.Value<int?>("candidatesTokenCount");
+                    var tt = u.Value<int?>("totalTokenCount");
+                    if (pt.HasValue) usage.PromptTokens = pt.Value;
+                    if (ct.HasValue) usage.CompletionTokens = ct.Value;
+                    if (tt.HasValue) usage.TotalTokens = tt.Value;
+                    else if (pt.HasValue && ct.HasValue) usage.TotalTokens = pt.Value + ct.Value;
+                }
+            }
+            catch { }
+        }
+
+        public static int EstimateTokenCount(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            int cjkCount = 0;
+            int asciiWords = 0;
+            int otherCount = 0;
+            bool inWord = false;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if ((c >= 0x4E00 && c <= 0x9FFF) ||
+                    (c >= 0x3400 && c <= 0x4DBF) ||
+                    (c >= 0x20000 && c <= 0x2A6DF) ||
+                    (c >= 0x3000 && c <= 0x303F) ||
+                    (c >= 0xFF00 && c <= 0xFFEF))
+                {
+                    cjkCount++;
+                    inWord = false;
+                }
+                else if (char.IsLetterOrDigit(c))
+                {
+                    if (!inWord)
+                    {
+                        asciiWords++;
+                        inWord = true;
+                    }
+                }
+                else
+                {
+                    inWord = false;
+                    if (!char.IsWhiteSpace(c))
+                    {
+                        otherCount++;
+                    }
+                }
+            }
+
+            int estimated = (int)Math.Ceiling(cjkCount * 1.3 + asciiWords * 1.3 + otherCount);
+            return Math.Max(1, estimated);
         }
 
         private static string ExtractOpenAiDelta(string json)

@@ -210,7 +210,7 @@ namespace AIHelper.Views
 
             try
             {
-                var response = await _aiClient.StreamCompletionAsync(
+                var completionResult = await _aiClient.StreamCompletionAsync(
                     provider,
                     _conversation,
                     delta => Dispatcher.Invoke(() =>
@@ -230,6 +230,7 @@ namespace AIHelper.Views
 
                 if (cts.IsCancellationRequested || _requestCts != cts) return;
 
+                var response = completionResult?.Content;
                 if (string.IsNullOrWhiteSpace(response)) response = sb.ToString();
                 if (string.IsNullOrWhiteSpace(response)) response = "未收到可显示的内容。";
 
@@ -240,7 +241,7 @@ namespace AIHelper.Views
 
                 var assistantMessage = new ChatMessage { Role = "assistant", Content = response };
                 _conversation.Add(assistantMessage);
-                txtStatus.Text = "完成";
+                txtStatus.Text = completionResult?.FormatPerformanceStats() ?? "完成";
             }
             catch (OperationCanceledException)
             {

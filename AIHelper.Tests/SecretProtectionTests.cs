@@ -15,7 +15,14 @@ namespace AIHelper.Tests
                 ProtectProducesVersionedCiphertextWithoutPlaintext,
                 ProviderJsonRoundTripsApiKeyWithoutPersistingPlaintext,
                 UnprotectAcceptsLegacyPlaintextAndPreviousDpapiPrefix,
-                UnprotectRejectsInvalidProtectedValue
+                UnprotectRejectsInvalidProtectedValue,
+                FormatPerformanceStats_UnderThresholds_FormatsCorrectly,
+                FormatPerformanceStats_OverThresholds_FormatsCorrectly,
+                FormatPerformanceStats_WithoutTotalTokens_OmitsTotalTokensItem,
+                ExtractOpenAiUsage_ExtractsTokensCorrectly,
+                ExtractAnthropicUsage_ExtractsTokensCorrectly,
+                ExtractGeminiUsage_ExtractsTokensCorrectly,
+                EstimateTokenCount_ProducesValidEstimates
             };
             var failures = 0;
             foreach (var test in tests)
@@ -81,6 +88,102 @@ namespace AIHelper.Tests
             throw new InvalidOperationException("invalid protected value was accepted");
         }
 
+        private static void FormatPerformanceStats_UnderThresholds_FormatsCorrectly()
+        {
+            var result = new AiCompletionResult
+            {
+                FirstTokenDuration = TimeSpan.FromMilliseconds(450),
+                TokensPerSecond = 35.2,
+                TotalDuration = TimeSpan.FromSeconds(2.3),
+                TotalTokens = 500
+            };
+
+            var stats = result.FormatPerformanceStats();
+            AssertEqual("首字延迟450毫秒，每秒35.2 tokens，总耗时2.3秒，总消耗500 tokens", stats, "under thresholds stats");
+        }
+
+        private static void FormatPerformanceStats_OverThresholds_FormatsCorrectly()
+        {
+            var result = new AiCompletionResult
+            {
+                FirstTokenDuration = TimeSpan.FromMilliseconds(1250),
+                TokensPerSecond = 20.0,
+                TotalDuration = TimeSpan.FromSeconds(75),
+                TotalTokens = 1200
+            };
+
+            var stats = result.FormatPerformanceStats();
+            AssertEqual("首字延迟1秒250毫秒，每秒20 tokens，总耗时1分15秒，总消耗1200 tokens", stats, "over thresholds stats");
+        }
+
+        private static void FormatPerformanceStats_WithoutTotalTokens_OmitsTotalTokensItem()
+        {
+            var resultWithoutTokens = new AiCompletionResult
+            {
+                FirstTokenDuration = TimeSpan.FromMilliseconds(600),
+                TokensPerSecond = 18.5,
+                TotalDuration = TimeSpan.FromSeconds(3.8),
+                TotalTokens = null
+            };
+
+            var statsWithout = resultWithoutTokens.FormatPerformanceStats();
+            AssertEqual("首字延迟600毫秒，每秒18.5 tokens，总耗时3.8秒", statsWithout, "omits total tokens when null");
+
+            var resultWithZero = new AiCompletionResult
+            {
+                FirstTokenDuration = TimeSpan.FromMilliseconds(600),
+                TokensPerSecond = 18.5,
+                TotalDuration = TimeSpan.FromSeconds(3.8),
+                TotalTokens = 0
+            };
+            var statsWithZero = resultWithZero.FormatPerformanceStats();
+            AssertEqual("首字延迟600毫秒，每秒18.5 tokens，总耗时3.8秒", statsWithZero, "omits total tokens when zero");
+        }
+
+        private static void ExtractOpenAiUsage_ExtractsTokensCorrectly()
+        {
+            const string json = "{\"id\":\"chatcmpl-1\",\"usage\":{\"prompt_tokens\":15,\"completion_tokens\":25,\"total_tokens\":40}}";
+            var usage = new AiClientService.UsageAccumulator();
+            AiClientService.ExtractOpenAiUsage(json, usage);
+
+            AssertEqual("15", usage.PromptTokens?.ToString(), "OpenAI prompt tokens");
+            AssertEqual("25", usage.CompletionTokens?.ToString(), "OpenAI completion tokens");
+            AssertEqual("40", usage.TotalTokens?.ToString(), "OpenAI total tokens");
+        }
+
+        private static void ExtractAnthropicUsage_ExtractsTokensCorrectly()
+        {
+            const string msgStartJson = "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":12,\"output_tokens\":1}}}";
+            const string msgDeltaJson = "{\"type\":\"message_delta\",\"usage\":{\"output_tokens\":30}}";
+            var usage = new AiClientService.UsageAccumulator();
+            AiClientService.ExtractAnthropicUsage(msgStartJson, usage);
+            AiClientService.ExtractAnthropicUsage(msgDeltaJson, usage);
+
+            AssertEqual("12", usage.PromptTokens?.ToString(), "Anthropic prompt tokens");
+            AssertEqual("30", usage.CompletionTokens?.ToString(), "Anthropic completion tokens");
+            AssertEqual("42", usage.TotalTokens?.ToString(), "Anthropic total tokens");
+        }
+
+        private static void ExtractGeminiUsage_ExtractsTokensCorrectly()
+        {
+            const string json = "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hi\"}]}}],\"usageMetadata\":{\"promptTokenCount\":18,\"candidatesTokenCount\":22,\"totalTokenCount\":40}}";
+            var usage = new AiClientService.UsageAccumulator();
+            AiClientService.ExtractGeminiUsage(json, usage);
+
+            AssertEqual("18", usage.PromptTokens?.ToString(), "Gemini prompt tokens");
+            AssertEqual("22", usage.CompletionTokens?.ToString(), "Gemini completion tokens");
+            AssertEqual("40", usage.TotalTokens?.ToString(), "Gemini total tokens");
+        }
+
+        private static void EstimateTokenCount_ProducesValidEstimates()
+        {
+            var cjkEstimate = AiClientService.EstimateTokenCount("你好世界，这是一个性能测试文本。");
+            AssertTrue(cjkEstimate > 10, "CJK token estimate > 10");
+
+            var engEstimate = AiClientService.EstimateTokenCount("Hello world, this is a performance test string.");
+            AssertTrue(engEstimate > 5, "English token estimate > 5");
+        }
+
         private static void AssertTrue(bool condition, string name)
         {
             if (!condition) throw new InvalidOperationException(name + " was false");
@@ -94,7 +197,7 @@ namespace AIHelper.Tests
         private static void AssertEqual(string expected, string actual, string name)
         {
             if (!string.Equals(expected, actual, StringComparison.Ordinal))
-                throw new InvalidOperationException(name + " mismatch");
+                throw new InvalidOperationException(name + " mismatch: expected [" + expected + "], got [" + actual + "]");
         }
     }
 }
