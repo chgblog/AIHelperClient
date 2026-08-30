@@ -41,6 +41,11 @@ namespace AIHelper.Services
             WriteLog(AppLogPath, "INFO", message);
         }
 
+        public static void LogDebug(string message)
+        {
+            WriteLog(AppLogPath, "DEBUG", message);
+        }
+
         public static void LogWarning(string message)
         {
             WriteLog(AppLogPath, "WARN", message);

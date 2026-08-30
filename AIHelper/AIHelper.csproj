@@ -9,18 +9,17 @@
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <LangVersion>latest</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <StartupObject>AIHelper.App</StartupObject>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Security" />
-    <Reference Include="UIAutomationClient" />
-    <Reference Include="UIAutomationTypes" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="icon.ico" />
     <PackageReference Include="Newtonsoft.Json" Version="13.*" />
     <PackageReference Include="Costura.Fody" Version="5.*" PrivateAssets="all" />
+    <PackageReference Include="Interop.UIAutomationClient" Version="10.*" />
   </ItemGroup>
 </Project>

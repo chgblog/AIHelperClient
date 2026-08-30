@@ -65,6 +65,7 @@ namespace AIHelper.Views
                 _selectionToolbar = new SelectionToolbarWindow();
                 _selectionToolbar.ActionRequested += SelectionToolbar_ActionRequested;
                 TextSelectionService.Instance.TextSelected += TextSelectionService_TextSelected;
+                TextSelectionService.Instance.DismissRequested += TextSelectionService_DismissRequested;
                 ApplySelectionSettings();
 
                 var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
@@ -149,6 +150,24 @@ namespace AIHelper.Views
                 if (_settings.Actions.Count == 0) return;
                 _selectionToolbar.ShowAt(selectedText, screenPosition, _settings.Actions,
                     _settings.SelectionToolbarAutoHideSeconds);
+            }));
+        }
+
+        private void TextSelectionService_DismissRequested()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    if (_selectionToolbar != null && _selectionToolbar.IsVisible)
+                    {
+                        _selectionToolbar.HideToolbar();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError("Error in TextSelectionService_DismissRequested", ex);
+                }
             }));
         }
 

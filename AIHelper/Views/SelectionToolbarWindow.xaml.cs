@@ -58,6 +58,12 @@ namespace AIHelper.Views
             PlayHideAnimation(() => Hide());
         }
 
+        private void Window_PreviewMouseRightButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            HideToolbar();
+            e.Handled = true;
+        }
+
         private void BuildButtons()
         {
             buttonPanel.Children.Clear();

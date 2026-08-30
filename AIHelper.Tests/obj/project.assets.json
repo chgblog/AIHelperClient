@@ -2,6 +2,18 @@
   "version": 3,
   "targets": {
     ".NETFramework,Version=v4.8": {
+      "Interop.UIAutomationClient/10.19041.0": {
+        "type": "package",
+        "compile": {
+          "lib/net45/Interop.UIAutomationClient.dll": {}
+        },
+        "runtime": {
+          "lib/net45/Interop.UIAutomationClient.dll": {}
+        },
+        "build": {
+          "build/_._": {}
+        }
+      },
       "Newtonsoft.Json/13.0.4": {
         "type": "package",
         "compile": {
@@ -15,10 +27,11 @@
           }
         }
       },
-      "AIHelper.Client/0.2.0": {
+      "AIHelper.Client/0.2.1": {
         "type": "project",
         "framework": ".NETFramework,Version=v4.8",
         "dependencies": {
+          "Interop.UIAutomationClient": "10.0.0",
           "Newtonsoft.Json": "13.0.0"
         },
         "compile": {
@@ -30,6 +43,18 @@
       }
     },
     ".NETFramework,Version=v4.8/win-x64": {
+      "Interop.UIAutomationClient/10.19041.0": {
+        "type": "package",
+        "compile": {
+          "lib/net45/Interop.UIAutomationClient.dll": {}
+        },
+        "runtime": {
+          "lib/net45/Interop.UIAutomationClient.dll": {}
+        },
+        "build": {
+          "build/_._": {}
+        }
+      },
       "Newtonsoft.Json/13.0.4": {
         "type": "package",
         "compile": {
@@ -43,10 +68,11 @@
           }
         }
       },
-      "AIHelper.Client/0.2.0": {
+      "AIHelper.Client/0.2.1": {
         "type": "project",
         "framework": ".NETFramework,Version=v4.8",
         "dependencies": {
+          "Interop.UIAutomationClient": "10.0.0",
           "Newtonsoft.Json": "13.0.0"
         },
         "compile": {
@@ -59,6 +85,26 @@
     }
   },
   "libraries": {
+    "Interop.UIAutomationClient/10.19041.0": {
+      "sha512": "Me5vKNZ1JSg6txTsPQXaWx7fVNh+fmcUPPwtDKJtqvbMM0N8aoa/l/QPolkJIRnasCabCNt4v2zG4p1Q9HU98A==",
+      "type": "package",
+      "path": "interop.uiautomationclient/10.19041.0",
+      "hasTools": true,
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "LICENSE.txt",
+        "build/Interop.UIAutomationClient.targets",
+        "interop.uiautomationclient.10.19041.0.nupkg.sha512",
+        "interop.uiautomationclient.nuspec",
+        "lib/net35/Interop.UIAutomationClient.dll",
+        "lib/net40/Interop.UIAutomationClient.dll",
+        "lib/net45/Interop.UIAutomationClient.dll",
+        "lib/netcoreapp3.0/Interop.UIAutomationClient.dll",
+        "lib/netstandard2.0/Interop.UIAutomationClient.dll",
+        "tools/install.ps1"
+      ]
+    },
     "Newtonsoft.Json/13.0.4": {
       "sha512": "pdgNNMai3zv51W5aq268sujXUyx7SNdE2bj1wZcWjAQrKMFZV260lbqYop1d2GM67JI1huLRwxo9ZqnfF/lC6A==",
       "type": "package",
@@ -89,7 +135,7 @@
         "packageIcon.png"
       ]
     },
-    "AIHelper.Client/0.2.0": {
+    "AIHelper.Client/0.2.1": {
       "type": "project",
       "path": "../AIHelper/AIHelper.csproj",
       "msbuildProject": "../AIHelper/AIHelper.csproj"
@@ -97,7 +143,7 @@
   },
   "projectFileDependencyGroups": {
     ".NETFramework,Version=v4.8": [
-      "AIHelper.Client >= 0.2.0"
+      "AIHelper.Client >= 0.2.1"
     ]
   },
   "packageFolders": {

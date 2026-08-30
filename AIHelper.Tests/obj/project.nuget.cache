@@ -1,9 +1,10 @@
 {
   "version": 2,
-  "dgSpecHash": "ExMMPbpE/gw=",
+  "dgSpecHash": "Iwppsck+PQw=",
   "success": true,
   "projectFilePath": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper.Tests\\AIHelper.Tests.csproj",
   "expectedPackageFiles": [
+    "C:\\Users\\COLORFUL\\.nuget\\packages\\interop.uiautomationclient\\10.19041.0\\interop.uiautomationclient.10.19041.0.nupkg.sha512",
     "C:\\Users\\COLORFUL\\.nuget\\packages\\newtonsoft.json\\13.0.4\\newtonsoft.json.13.0.4.nupkg.sha512"
   ],
   "logs": []

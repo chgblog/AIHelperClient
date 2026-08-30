@@ -63,7 +63,7 @@
       }
     },
     "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper\\AIHelper.csproj": {
-      "version": "0.2.0",
+      "version": "0.2.1",
       "restore": {
         "projectUniqueName": "E:\\CHG\\Develop\\GitHub\\AIHelper_Client\\AIHelper\\AIHelper.csproj",
         "projectName": "AIHelper.Client",
@@ -112,6 +112,10 @@
               "suppressParent": "All",
               "target": "Package",
               "version": "[5.*, )"
+            },
+            "Interop.UIAutomationClient": {
+              "target": "Package",
+              "version": "[10.*, )"
             },
             "Newtonsoft.Json": {
               "target": "Package",

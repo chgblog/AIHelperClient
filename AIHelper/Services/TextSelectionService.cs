@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0
 using System;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Automation;
-using System.Windows.Automation.Text;
+using Interop.UIAutomationClient;
 
 namespace AIHelper.Services
 {
@@ -24,14 +25,35 @@ namespace AIHelper.Services
         /// </summary>
         public static TextSelectionService Instance => _instance.Value;
 
+        private static readonly Lazy<IUIAutomation> _automation = new Lazy<IUIAutomation>(CreateAutomationInstance);
+        private const int UIA_TextPatternId = 10014;
+
+        private static IUIAutomation CreateAutomationInstance()
+        {
+            try
+            {
+                return new CUIAutomation8();
+            }
+            catch
+            {
+                return new CUIAutomation();
+            }
+        }
+
         /// <summary>
         /// 划词成功时触发。参数: selectedText, screenPosition (鼠标位置)
         /// </summary>
         public event Action<string, Point> TextSelected;
 
+        /// <summary>
+        /// 请求关闭工具条时触发（如用户点击鼠标右键）
+        /// </summary>
+        public event Action DismissRequested;
+
         private const int WH_MOUSE_LL = 14;
         private const int WM_LBUTTONDOWN = 0x0201;
         private const int WM_LBUTTONUP = 0x0202;
+        private const int WM_RBUTTONDOWN = 0x0204;
 
         private IntPtr _hookId = IntPtr.Zero;
         private Win32Api.LowLevelMouseProc _proc;
@@ -79,10 +101,23 @@ namespace AIHelper.Services
         /// </summary>
         public void Install()
         {
-            if (_hookId == IntPtr.Zero)
+            if (_hookId != IntPtr.Zero) return;
+
+            try
             {
                 _hookId = SetHook(_proc);
-                Debug.WriteLine("TextSelectionService: Hook installed.");
+                if (_hookId == IntPtr.Zero)
+                {
+                    Logger.LogError($"TextSelectionService: SetWindowsHookEx failed. Win32Error={Marshal.GetLastWin32Error()}");
+                }
+                else
+                {
+                    Logger.LogInfo("TextSelectionService: Hook installed.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError("TextSelectionService: Failed to install mouse hook.", ex);
             }
         }
 
@@ -91,11 +126,20 @@ namespace AIHelper.Services
         /// </summary>
         public void Uninstall()
         {
-            if (_hookId != IntPtr.Zero)
+            if (_hookId == IntPtr.Zero) return;
+
+            try
             {
                 Win32Api.UnhookWindowsHookEx(_hookId);
+                Logger.LogInfo("TextSelectionService: Hook uninstalled.");
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError("TextSelectionService: Failed to uninstall mouse hook.", ex);
+            }
+            finally
+            {
                 _hookId = IntPtr.Zero;
-                Debug.WriteLine("TextSelectionService: Hook uninstalled.");
             }
         }
 
@@ -108,18 +152,53 @@ namespace AIHelper.Services
             }
         }
 
+        /// <summary>
+        /// 低级鼠标钩子回调。该方法由系统从非托管代码直接调用，
+        /// 任何逃逸出去的异常都会穿过 user32 的调用栈直接终止进程，
+        /// 因此这里必须捕获所有异常，绝不能向外抛出。
+        /// </summary>
         private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            try
+            {
+                HandleMouseEvent(nCode, wParam, lParam);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError("TextSelectionService: Unhandled exception in mouse hook callback.", ex);
+            }
+
+            return Win32Api.CallNextHookEx(_hookId, nCode, wParam, lParam);
+        }
+
+        private void HandleMouseEvent(int nCode, IntPtr wParam, IntPtr lParam)
         {
             if (nCode >= 0 && IsEnabled)
             {
-                if (wParam == (IntPtr)WM_LBUTTONDOWN)
+                if (wParam == (IntPtr)WM_RBUTTONDOWN)
+                {
+                    _isMouseDown = false;
+                    CancelPendingDebounce();
+                    Application.Current?.Dispatcher.InvokeAsync(() =>
+                    {
+                        try
+                        {
+                            DismissRequested?.Invoke();
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.LogError("TextSelectionService: DismissRequested handler threw.", ex);
+                        }
+                    });
+                }
+                else if (wParam == (IntPtr)WM_LBUTTONDOWN)
                 {
                     _isMouseDown = true;
                     Win32Api.MSLLHOOKSTRUCT hookStruct = (Win32Api.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Win32Api.MSLLHOOKSTRUCT));
                     _mouseDownPos = new Point(hookStruct.pt.x, hookStruct.pt.y);
                     
                     // 取消之前的等待
-                    _debounceCts?.Cancel();
+                    CancelPendingDebounce();
                 }
                 else if (wParam == (IntPtr)WM_LBUTTONUP && _isMouseDown)
                 {
@@ -155,17 +234,23 @@ namespace AIHelper.Services
 
                         if (processId != (uint)_currentProcessId && IsProcessInScope(processId))
                         {
-                            _debounceCts?.Cancel();
-                            _debounceCts?.Dispose();
+                            CancelPendingDebounce();
                             _debounceCts = new CancellationTokenSource();
                             var token = _debounceCts.Token;
                             int delayMs = isMultiClickSelection ? 150 : 250;
 
                             Task.Delay(delayMs, token).ContinueWith(t =>
                             {
-                                if (!t.IsCanceled)
+                                try
                                 {
-                                    ProcessSelectionAsync(mouseUpPos, token);
+                                    if (!t.IsCanceled)
+                                    {
+                                        ProcessSelectionAsync(mouseUpPos, token);
+                                    }
+                                }
+                                catch (Exception ex)
+                                {
+                                    Logger.LogError("TextSelectionService: Failed to start selection worker.", ex);
                                 }
                             }, TaskScheduler.Default);
                         }
@@ -176,16 +261,39 @@ namespace AIHelper.Services
                     }
                 }
             }
-            return Win32Api.CallNextHookEx(_hookId, nCode, wParam, lParam);
+        }
+
+        /// <summary>
+        /// 取消上一次待处理的划词请求。CancellationTokenSource 已被释放时 Cancel 会抛
+        /// ObjectDisposedException，而调用方处在钩子回调里，所以这里必须吞掉异常。
+        /// </summary>
+        private void CancelPendingDebounce()
+        {
+            try
+            {
+                _debounceCts?.Cancel();
+            }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex)
+            {
+                Logger.LogError("TextSelectionService: Failed to cancel pending selection.", ex);
+            }
         }
 
         private void ProcessSelectionAsync(Point mousePos, CancellationToken token)
         {
+            // Clipboard（WPF）只能在 STA 线程访问；而 UI Automation 客户端按微软文档必须
+            // 运行在 MTA —— STA 下没有消息泵，COM 回调会挂死甚至连累调用方，
+            // 所以按本次实际要走的分支选择套间模型。
+            bool useClipboardFallback = EnableClipboardEnhancement;
+
             var thread = new Thread(() =>
             {
                 try
                 {
                     if (token.IsCancellationRequested) return;
+
+                    Logger.LogDebug($"TextSelectionService: Processing selection at ({mousePos.X},{mousePos.Y}) in '{GetForegroundProcessName()}'.");
 
                     // 1. 优先尝试通过 UI Automation 获取选中的文本 (无键盘按键与剪贴板污染)
                     string uiAutomationText = GetSelectedTextViaUIAutomation(mousePos);
@@ -194,21 +302,15 @@ namespace AIHelper.Services
                         string trimmed = uiAutomationText.Trim();
                         if (trimmed.Length > 0)
                         {
-                            Debug.WriteLine($"TextSelectionService: Selected text via UI Automation ({trimmed.Length} chars).");
-                            Application.Current?.Dispatcher.InvokeAsync(() =>
-                            {
-                                if (!token.IsCancellationRequested)
-                                {
-                                    TextSelected?.Invoke(trimmed, mousePos);
-                                }
-                            });
+                            Logger.LogDebug($"TextSelectionService: Selected text via UI Automation ({trimmed.Length} chars).");
+                            RaiseTextSelected(trimmed, mousePos, token);
                             return;
                         }
                     }
 
                     if (!EnableClipboardEnhancement)
                     {
-                        Debug.WriteLine("TextSelectionService: UI Automation yielded no text and Clipboard Enhancement is disabled. Skipping fallback.");
+                        Logger.LogDebug("TextSelectionService: UI Automation yielded no text and Clipboard Enhancement is disabled. Skipping fallback.");
                         return;
                     }
 
@@ -310,44 +412,100 @@ namespace AIHelper.Services
                         string trimmed = selectedText.Trim();
                         if (trimmed.Length > 0)
                         {
-                            Debug.WriteLine($"TextSelectionService: Selected text via Clipboard: {trimmed.Length} chars.");
-                            Application.Current?.Dispatcher.InvokeAsync(() =>
-                            {
-                                if (!token.IsCancellationRequested)
-                                {
-                                    TextSelected?.Invoke(trimmed, mousePos);
-                                }
-                            });
+                            Logger.LogDebug($"TextSelectionService: Selected text via Clipboard ({trimmed.Length} chars).");
+                            RaiseTextSelected(trimmed, mousePos, token);
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"TextSelectionService Error: {ex}");
+                    Logger.LogError("TextSelectionService: Selection worker failed.", ex);
                 }
             });
 
-            thread.SetApartmentState(ApartmentState.STA);
+            thread.Name = "AIHelper.TextSelection";
+            thread.SetApartmentState(useClipboardFallback ? ApartmentState.STA : ApartmentState.MTA);
             thread.IsBackground = true;
             thread.Start();
         }
 
         /// <summary>
-        /// 使用 UI Automation 获取选中的文本
+        /// 取前台窗口的进程名，仅用于日志定位是哪个宿主程序导致的异常
         /// </summary>
-        private string GetSelectedTextViaUIAutomation(Point mousePos)
+        private static string GetForegroundProcessName()
         {
             try
             {
-                // 1. 优先尝试从鼠标所在的物理屏幕位置获取 AutomationElement
-                AutomationElement element = null;
+                IntPtr hwnd = Win32Api.GetForegroundWindow();
+                if (hwnd == IntPtr.Zero) return "?";
+
+                Win32Api.GetWindowThreadProcessId(hwnd, out uint pid);
+                using (var proc = Process.GetProcessById((int)pid))
+                {
+                    return proc.ProcessName;
+                }
+            }
+            catch
+            {
+                return "?";
+            }
+        }
+
+        /// <summary>
+        /// 把划词结果切回 UI 线程。订阅方（工具条）抛出的异常在这里就地记录，
+        /// 不让它冒泡到 Dispatcher 造成整个程序退出。
+        /// </summary>
+        private void RaiseTextSelected(string text, Point mousePos, CancellationToken token)
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted)
+            {
+                Logger.LogWarning("TextSelectionService: Dispatcher unavailable, dropping selection.");
+                return;
+            }
+
+            dispatcher.InvokeAsync(() =>
+            {
                 try
                 {
-                    element = AutomationElement.FromPoint(new System.Windows.Point(mousePos.X, mousePos.Y));
+                    if (!token.IsCancellationRequested)
+                    {
+                        TextSelected?.Invoke(text, mousePos);
+                    }
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"TextSelectionService UIAutomation FromPoint error: {ex.Message}");
+                    Logger.LogError("TextSelectionService: TextSelected handler threw.", ex);
+                }
+            });
+        }
+
+        /// <summary>
+        /// 使用原生 COM IUIAutomation 获取选中的文本
+        /// </summary>
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private string GetSelectedTextViaUIAutomation(Point mousePos)
+        {
+            IUIAutomationElement element = null;
+            try
+            {
+                var automation = _automation.Value;
+                if (automation == null) return null;
+
+                // 1. 优先尝试从鼠标所在的物理屏幕位置获取 AutomationElement
+                tagPOINT pt = new tagPOINT { x = (int)mousePos.X, y = (int)mousePos.Y };
+                try
+                {
+                    element = automation.ElementFromPoint(pt);
+                }
+                catch (COMException ex)
+                {
+                    Logger.LogWarning($"TextSelectionService: ElementFromPoint COMException (0x{ex.ErrorCode:X8}): {ex.Message}");
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning($"TextSelectionService: ElementFromPoint failed at ({mousePos.X},{mousePos.Y}). {ex.GetType().Name}: {ex.Message}");
                 }
 
                 if (element != null)
@@ -360,10 +518,11 @@ namespace AIHelper.Services
                 }
 
                 // 2. 若根据 Point 未能提取选中文本，尝试从系统全局焦点元素获取
+                IUIAutomationElement focusedElement = null;
                 try
                 {
-                    AutomationElement focusedElement = AutomationElement.FocusedElement;
-                    if (focusedElement != null && focusedElement != element)
+                    focusedElement = automation.GetFocusedElement();
+                    if (focusedElement != null)
                     {
                         string text = ExtractSelectedTextFromElement(focusedElement);
                         if (!string.IsNullOrWhiteSpace(text))
@@ -372,58 +531,129 @@ namespace AIHelper.Services
                         }
                     }
                 }
+                catch (COMException ex)
+                {
+                    Logger.LogWarning($"TextSelectionService: GetFocusedElement COMException (0x{ex.ErrorCode:X8}): {ex.Message}");
+                }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"TextSelectionService UIAutomation FocusedElement error: {ex.Message}");
+                    Logger.LogWarning($"TextSelectionService: UIAutomation FocusedElement failed. {ex.GetType().Name}: {ex.Message}");
+                }
+                finally
+                {
+                    if (focusedElement != null)
+                    {
+                        try { Marshal.ReleaseComObject(focusedElement); } catch { }
+                    }
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"TextSelectionService GetSelectedTextViaUIAutomation error: {ex.Message}");
+                Logger.LogError("TextSelectionService: GetSelectedTextViaUIAutomation failed.", ex);
+            }
+            finally
+            {
+                if (element != null)
+                {
+                    try { Marshal.ReleaseComObject(element); } catch { }
+                }
             }
 
             return null;
         }
 
         /// <summary>
-        /// 从 AutomationElement 中尝试提取 TextPattern 选中的文本
+        /// 从 IUIAutomationElement 中尝试提取 TextPattern 选中的文本
         /// </summary>
-        private string ExtractSelectedTextFromElement(AutomationElement element)
+        [HandleProcessCorruptedStateExceptions]
+        [SecurityCritical]
+        private string ExtractSelectedTextFromElement(IUIAutomationElement element)
         {
             if (element == null) return null;
 
+            IUIAutomationTextPattern textPattern = null;
+            IUIAutomationTextRangeArray selectionRanges = null;
+
             try
             {
-                // 尝试获取 TextPattern
-                if (element.TryGetCurrentPattern(TextPattern.Pattern, out object patternObj))
+                object patternObj = null;
+                try
                 {
-                    TextPattern textPattern = patternObj as TextPattern;
-                    if (textPattern != null)
+                    patternObj = element.GetCurrentPattern(UIA_TextPatternId);
+                }
+                catch (COMException ex)
+                {
+                    Logger.LogWarning($"TextSelectionService: GetCurrentPattern COMException (0x{ex.ErrorCode:X8}): {ex.Message}");
+                    return null;
+                }
+
+                textPattern = patternObj as IUIAutomationTextPattern;
+                if (textPattern == null) return null;
+
+                try
+                {
+                    selectionRanges = textPattern.GetSelection();
+                }
+                catch (COMException ex)
+                {
+                    Logger.LogWarning($"TextSelectionService: TextPattern.GetSelection COMException (0x{ex.ErrorCode:X8}): {ex.Message}");
+                    return null;
+                }
+
+                if (selectionRanges != null && selectionRanges.Length > 0)
+                {
+                    StringBuilder sb = new StringBuilder();
+                    int count = selectionRanges.Length;
+
+                    for (int i = 0; i < count; i++)
                     {
-                        TextPatternRange[] selectionRanges = textPattern.GetSelection();
-                        if (selectionRanges != null && selectionRanges.Length > 0)
+                        IUIAutomationTextRange range = null;
+                        try
                         {
-                            StringBuilder sb = new StringBuilder();
-                            foreach (var range in selectionRanges)
+                            range = selectionRanges.GetElement(i);
+                            if (range != null)
                             {
-                                string rangeText = range.GetText(-1);
+                                // 限制单次获取最多 10000 字符，避免传入 -1 导致 Chromium 内部缓冲区异常
+                                string rangeText = range.GetText(10000);
                                 if (!string.IsNullOrEmpty(rangeText))
                                 {
                                     sb.Append(rangeText);
                                 }
                             }
-
-                            if (sb.Length > 0)
+                        }
+                        catch (COMException ex)
+                        {
+                            Logger.LogWarning($"TextSelectionService: Range.GetText COMException (0x{ex.ErrorCode:X8}): {ex.Message}");
+                        }
+                        finally
+                        {
+                            if (range != null)
                             {
-                                return sb.ToString();
+                                try { Marshal.ReleaseComObject(range); } catch { }
                             }
                         }
+                    }
+
+                    if (sb.Length > 0)
+                    {
+                        return sb.ToString();
                     }
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"TextSelectionService ExtractSelectedTextFromElement error: {ex.Message}");
+                Logger.LogWarning($"TextSelectionService: ExtractSelectedTextFromElement failed. {ex.GetType().Name}: {ex.Message}");
+            }
+            finally
+            {
+                if (selectionRanges != null)
+                {
+                    try { Marshal.ReleaseComObject(selectionRanges); } catch { }
+                }
+                if (textPattern != null)
+                {
+                    try { Marshal.ReleaseComObject(textPattern); } catch { }
+                }
             }
 
             return null;
@@ -566,12 +796,23 @@ namespace AIHelper.Services
 
         public void Dispose()
         {
-            if (!_isDisposed)
+            if (_isDisposed) return;
+
+            _isDisposed = true;
+            IsEnabled = false;
+
+            try
             {
                 Uninstall();
-                _debounceCts?.Cancel();
-                _debounceCts?.Dispose();
-                _isDisposed = true;
+
+                var cts = _debounceCts;
+                _debounceCts = null;
+                cts?.Cancel();
+                cts?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError("TextSelectionService: Dispose failed.", ex);
             }
         }
     }
