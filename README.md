@@ -36,6 +36,17 @@
 打开 AIHelper_Client.sln
 选择 x64 / Release
 构建解决方案
+
+# 也可通过命令：
+dotnet build AIHelper/AIHelper.csproj -c Release
 ```
 
 输出程序为 `AIHelper/bin/x64/Release/net48/AIHelper.Client.exe`。
+
+## 🔗 友情链接 
+
+- **[linux.do](https://linux.do)** - 没事儿就想去逛逛的社区
+
+## 📄 许可协议
+
+基于 [GNU 通用公共许可证 v3.0（GPL-3.0）](LICENSE) 发布。
