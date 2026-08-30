@@ -12,6 +12,8 @@ namespace AIHelper.Models
 
         public string PanelHotkeyModifiers { get; set; } = "Ctrl+Alt";
         public string PanelHotkeyKey { get; set; } = "Space";
+        public string MainWindowHotkeyModifiers { get; set; } = "Shift";
+        public string MainWindowHotkeyKey { get; set; } = "Space";
         public bool IsFirstRun { get; set; } = true;
         public bool ShowMainWindowOnStartup { get; set; } = true;
         public bool AutoStart { get; set; }

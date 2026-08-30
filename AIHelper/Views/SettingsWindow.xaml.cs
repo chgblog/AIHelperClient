@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,9 +12,11 @@ namespace AIHelper.Views
 {
     public partial class SettingsWindow : Window
     {
-        private readonly AppSettings _settings;
+        private AppSettings _settings;
         private string _panelModifiers;
         private string _panelKey;
+        private string _mainWindowModifiers;
+        private string _mainWindowKey;
 
         public SettingsWindow(int initialTabIndex = 0)
         {
@@ -33,9 +36,17 @@ namespace AIHelper.Views
             chkShowOnStartup.IsChecked = _settings.ShowMainWindowOnStartup;
             chkAutoStart.IsChecked = _settings.AutoStart;
             txtProxy.Text = _settings.ProxyServer ?? "";
-            _panelModifiers = _settings.PanelHotkeyModifiers ?? "";
-            _panelKey = _settings.PanelHotkeyKey ?? "";
-            txtPanelHotkey.Text = FormatHotkey(_panelModifiers, _panelKey);
+            
+            _panelModifiers = _settings.PanelHotkeyModifiers ?? "Ctrl+Alt";
+            _panelKey = _settings.PanelHotkeyKey ?? "Space";
+            txtPanelHotkey.Text = HotkeyService.FormatHotkey(_panelModifiers, _panelKey);
+
+            _mainWindowModifiers = _settings.MainWindowHotkeyModifiers ?? "Shift";
+            _mainWindowKey = _settings.MainWindowHotkeyKey ?? "Space";
+            txtMainWindowHotkey.Text = HotkeyService.FormatHotkey(_mainWindowModifiers, _mainWindowKey);
+
+            ValidatePanelHotkeyConflict();
+            ValidateMainWindowHotkeyConflict();
 
             dgProviders.ItemsSource = _settings.Providers;
             dgActions.ItemsSource = _settings.Actions;
@@ -63,14 +74,149 @@ namespace AIHelper.Views
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (IsModifier(key)) return;
 
-            var modifiers = new List<string>();
-            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) modifiers.Add("Ctrl");
-            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) modifiers.Add("Alt");
-            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) modifiers.Add("Shift");
-            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Windows)) modifiers.Add("Win");
-            _panelModifiers = string.Join("+", modifiers);
+            _panelModifiers = GetModifiersString();
             _panelKey = key.ToString();
-            txtPanelHotkey.Text = FormatHotkey(_panelModifiers, _panelKey);
+            _settings.PanelHotkeyModifiers = _panelModifiers;
+            _settings.PanelHotkeyKey = _panelKey;
+            txtPanelHotkey.Text = HotkeyService.FormatHotkey(_panelModifiers, _panelKey);
+            ValidatePanelHotkeyConflict();
+            ValidateMainWindowHotkeyConflict();
+        }
+
+        private void TxtMainWindowHotkey_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            e.Handled = true;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (IsModifier(key)) return;
+
+            _mainWindowModifiers = GetModifiersString();
+            _mainWindowKey = key.ToString();
+            _settings.MainWindowHotkeyModifiers = _mainWindowModifiers;
+            _settings.MainWindowHotkeyKey = _mainWindowKey;
+            txtMainWindowHotkey.Text = HotkeyService.FormatHotkey(_mainWindowModifiers, _mainWindowKey);
+            ValidateMainWindowHotkeyConflict();
+            ValidatePanelHotkeyConflict();
+        }
+
+        private void ValidatePanelHotkeyConflict()
+        {
+            if (tbPanelHotkeyConflict == null) return;
+
+            if (string.IsNullOrWhiteSpace(_panelKey))
+            {
+                tbPanelHotkeyConflict.Text = "";
+                tbPanelHotkeyConflict.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            var conflict = HotkeyService.CheckInternalConflict(_panelModifiers, _panelKey, "Panel", null, _settings);
+            if (conflict.HasConflict)
+            {
+                tbPanelHotkeyConflict.Text = conflict.ErrorMessage;
+                tbPanelHotkeyConflict.Visibility = Visibility.Visible;
+                return;
+            }
+
+            if (!HotkeyService.Instance.TestGlobalHotkeyAvailability(_panelModifiers, _panelKey, out string globalErr))
+            {
+                tbPanelHotkeyConflict.Text = globalErr ?? "该快捷键已被系统或其他程序占用";
+                tbPanelHotkeyConflict.Visibility = Visibility.Visible;
+                return;
+            }
+
+            tbPanelHotkeyConflict.Text = "";
+            tbPanelHotkeyConflict.Visibility = Visibility.Collapsed;
+        }
+
+        private void ValidateMainWindowHotkeyConflict()
+        {
+            if (tbMainWindowHotkeyConflict == null) return;
+
+            if (string.IsNullOrWhiteSpace(_mainWindowKey))
+            {
+                tbMainWindowHotkeyConflict.Text = "";
+                tbMainWindowHotkeyConflict.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            var conflict = HotkeyService.CheckInternalConflict(_mainWindowModifiers, _mainWindowKey, "MainWindow", null, _settings);
+            if (conflict.HasConflict)
+            {
+                tbMainWindowHotkeyConflict.Text = conflict.ErrorMessage;
+                tbMainWindowHotkeyConflict.Visibility = Visibility.Visible;
+                return;
+            }
+
+            if (!HotkeyService.Instance.TestGlobalHotkeyAvailability(_mainWindowModifiers, _mainWindowKey, out string globalErr))
+            {
+                tbMainWindowHotkeyConflict.Text = globalErr ?? "该快捷键已被系统或其他程序占用";
+                tbMainWindowHotkeyConflict.Visibility = Visibility.Visible;
+                return;
+            }
+
+            tbMainWindowHotkeyConflict.Text = "";
+            tbMainWindowHotkeyConflict.Visibility = Visibility.Collapsed;
+        }
+
+        private List<string> CheckAllHotkeyConflicts()
+        {
+            var conflicts = new List<string>();
+
+            // 1. Panel vs MainWindow
+            if (!string.IsNullOrWhiteSpace(_panelKey) && !string.IsNullOrWhiteSpace(_mainWindowKey))
+            {
+                if (HotkeyService.AreHotkeysEqual(_panelModifiers, _panelKey, _mainWindowModifiers, _mainWindowKey))
+                {
+                    conflicts.Add($"• 【唤醒动作面板快捷键】与【打开主界面快捷键】({HotkeyService.FormatHotkey(_panelModifiers, _panelKey)})");
+                }
+            }
+
+            // 2. Panel vs Actions
+            if (!string.IsNullOrWhiteSpace(_panelKey) && _settings.Actions != null)
+            {
+                foreach (var action in _settings.Actions)
+                {
+                    if (!string.IsNullOrWhiteSpace(action.HotkeyKey) && HotkeyService.AreHotkeysEqual(_panelModifiers, _panelKey, action.HotkeyModifiers, action.HotkeyKey))
+                    {
+                        conflicts.Add($"• 【唤醒动作面板快捷键】与动作【{action.Name}】({HotkeyService.FormatHotkey(action.HotkeyModifiers, action.HotkeyKey)})");
+                    }
+                }
+            }
+
+            // 3. MainWindow vs Actions
+            if (!string.IsNullOrWhiteSpace(_mainWindowKey) && _settings.Actions != null)
+            {
+                foreach (var action in _settings.Actions)
+                {
+                    if (!string.IsNullOrWhiteSpace(action.HotkeyKey) && HotkeyService.AreHotkeysEqual(_mainWindowModifiers, _mainWindowKey, action.HotkeyModifiers, action.HotkeyKey))
+                    {
+                        conflicts.Add($"• 【打开主界面快捷键】与动作【{action.Name}】({HotkeyService.FormatHotkey(action.HotkeyModifiers, action.HotkeyKey)})");
+                    }
+                }
+            }
+
+            // 4. Actions vs Actions
+            if (_settings.Actions != null)
+            {
+                for (int i = 0; i < _settings.Actions.Count; i++)
+                {
+                    var a1 = _settings.Actions[i];
+                    if (string.IsNullOrWhiteSpace(a1.HotkeyKey)) continue;
+
+                    for (int j = i + 1; j < _settings.Actions.Count; j++)
+                    {
+                        var a2 = _settings.Actions[j];
+                        if (string.IsNullOrWhiteSpace(a2.HotkeyKey)) continue;
+
+                        if (HotkeyService.AreHotkeysEqual(a1.HotkeyModifiers, a1.HotkeyKey, a2.HotkeyModifiers, a2.HotkeyKey))
+                        {
+                            conflicts.Add($"• 动作【{a1.Name}】与动作【{a2.Name}】({HotkeyService.FormatHotkey(a1.HotkeyModifiers, a1.HotkeyKey)})");
+                        }
+                    }
+                }
+            }
+
+            return conflicts;
         }
 
         private static bool IsModifier(Key key)
@@ -79,10 +225,14 @@ namespace AIHelper.Views
                 || key == Key.LeftShift || key == Key.RightShift || key == Key.LWin || key == Key.RWin;
         }
 
-        private static string FormatHotkey(string modifiers, string key)
+        private static string GetModifiersString()
         {
-            if (string.IsNullOrWhiteSpace(key)) return "未设置";
-            return string.IsNullOrWhiteSpace(modifiers) ? key : modifiers.Replace("+", " + ") + " + " + key;
+            var parts = new List<string>();
+            if (Keyboard.IsKeyDown(Key.LeftCtrl) || Keyboard.IsKeyDown(Key.RightCtrl)) parts.Add("Ctrl");
+            if (Keyboard.IsKeyDown(Key.LeftAlt) || Keyboard.IsKeyDown(Key.RightAlt)) parts.Add("Alt");
+            if (Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift)) parts.Add("Shift");
+            if (Keyboard.IsKeyDown(Key.LWin) || Keyboard.IsKeyDown(Key.RWin)) parts.Add("Win");
+            return string.Join("+", parts);
         }
 
         private void ProviderActive_Click(object sender, RoutedEventArgs e)
@@ -154,6 +304,8 @@ namespace AIHelper.Views
             _settings.Actions.Add(action);
             NormalizeActions();
             RefreshActions(action);
+            ValidatePanelHotkeyConflict();
+            ValidateMainWindowHotkeyConflict();
         }
 
         private void BtnEditAction_Click(object sender, RoutedEventArgs e)
@@ -174,6 +326,8 @@ namespace AIHelper.Views
             action.SortOrder = clone.SortOrder;
             NormalizeActions();
             RefreshActions(action);
+            ValidatePanelHotkeyConflict();
+            ValidateMainWindowHotkeyConflict();
         }
 
         private static ActionItem CloneAction(ActionItem action)
@@ -197,6 +351,8 @@ namespace AIHelper.Views
             _settings.Actions.Remove(action);
             NormalizeActions();
             RefreshActions(null);
+            ValidatePanelHotkeyConflict();
+            ValidateMainWindowHotkeyConflict();
         }
 
         private void BtnMoveUp_Click(object sender, RoutedEventArgs e) => MoveAction(-1);
@@ -310,6 +466,88 @@ namespace AIHelper.Views
             }
         }
 
+        private void BtnBackupConfig_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var configFile = SettingsService.Instance.SettingsFilePath;
+                if (!File.Exists(configFile))
+                {
+                    SettingsService.Instance.Save(_settings);
+                }
+
+                var saveDialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "备份配置文件",
+                    Filter = "JSON 文件 (*.json)|*.json",
+                    FileName = $"AIHelper_settings_backup_{DateTime.Now:yyyyMMdd_HHmmss}.json",
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop)
+                };
+
+                if (saveDialog.ShowDialog() == true)
+                {
+                    File.Copy(configFile, saveDialog.FileName, true);
+                    MessageBox.Show("配置备份成功！", "配置管理", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"备份配置失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void BtnRestoreConfig_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var openDialog = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "恢复配置文件",
+                    Filter = "JSON 文件 (*.json)|*.json",
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop)
+                };
+
+                if (openDialog.ShowDialog() == true)
+                {
+                    var result = MessageBox.Show(
+                        "恢复配置将覆盖当前所有设置，是否继续？",
+                        "确认恢复",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Question);
+
+                    if (result == MessageBoxResult.Yes)
+                    {
+                        var configFile = SettingsService.Instance.SettingsFilePath;
+                        File.Copy(openDialog.FileName, configFile, true);
+                        _settings = SettingsService.Instance.Load();
+                        LoadSettings();
+                        MessageBox.Show("配置恢复成功！", "配置管理", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"恢复配置失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void BtnOpenConfigDir_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var configDir = SettingsService.Instance.GetSettingsDirectory();
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = configDir,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"打开配置目录失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         private void BtnSave_Click(object sender, RoutedEventArgs e)
         {
             if (_settings.Providers.Count == 0)
@@ -320,6 +558,22 @@ namespace AIHelper.Views
             if (string.IsNullOrWhiteSpace(_panelKey))
             {
                 MessageBox.Show("动作面板快捷键不能为空。", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            _settings.PanelHotkeyModifiers = _panelModifiers;
+            _settings.PanelHotkeyKey = _panelKey;
+            _settings.MainWindowHotkeyModifiers = _mainWindowModifiers;
+            _settings.MainWindowHotkeyKey = _mainWindowKey;
+
+            var conflicts = CheckAllHotkeyConflicts();
+            if (conflicts.Count > 0)
+            {
+                MessageBox.Show(
+                    "快捷键设置存在冲突，请修正后再保存：\n\n" + string.Join("\n", conflicts),
+                    "快捷键冲突",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
                 return;
             }
 
@@ -334,8 +588,7 @@ namespace AIHelper.Views
                 MessageBox.Show("代理地址必须是有效的 HTTP/HTTPS 地址，且不能包含用户名或密码。", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            _settings.PanelHotkeyModifiers = _panelModifiers;
-            _settings.PanelHotkeyKey = _panelKey;
+
             _settings.EnableSelectionToolbar = chkEnableSelectionToolbar.IsChecked == true;
 
             int copyMode = 0;
@@ -374,3 +627,4 @@ namespace AIHelper.Views
         }
     }
 }
+

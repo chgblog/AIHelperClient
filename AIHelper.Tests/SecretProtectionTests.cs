@@ -22,7 +22,12 @@ namespace AIHelper.Tests
                 ExtractOpenAiUsage_ExtractsTokensCorrectly,
                 ExtractAnthropicUsage_ExtractsTokensCorrectly,
                 ExtractGeminiUsage_ExtractsTokensCorrectly,
-                EstimateTokenCount_ProducesValidEstimates
+                EstimateTokenCount_ProducesValidEstimates,
+                AreHotkeysEqual_SameModifiersDifferentOrder_ReturnsTrue,
+                FormatHotkey_FormatsKeyNameAndModifiersCorrectly,
+                CheckInternalConflict_DetectsPanelConflict,
+                CheckInternalConflict_DetectsMainWindowConflict,
+                CheckInternalConflict_DetectsActionConflict
             };
             var failures = 0;
             foreach (var test in tests)
@@ -182,6 +187,75 @@ namespace AIHelper.Tests
 
             var engEstimate = AiClientService.EstimateTokenCount("Hello world, this is a performance test string.");
             AssertTrue(engEstimate > 5, "English token estimate > 5");
+        }
+
+        private static void AreHotkeysEqual_SameModifiersDifferentOrder_ReturnsTrue()
+        {
+            AssertTrue(HotkeyService.AreHotkeysEqual("Ctrl+Alt", "Space", "Alt+Ctrl", "Space"), "Ctrl+Alt == Alt+Ctrl");
+            AssertTrue(HotkeyService.AreHotkeysEqual("Shift", "Space", "shift", "space"), "case insensitive");
+            AssertFalse(HotkeyService.AreHotkeysEqual("Ctrl", "Space", "Alt", "Space"), "Ctrl != Alt");
+            AssertFalse(HotkeyService.AreHotkeysEqual("Ctrl+Alt", "Space", "Ctrl+Alt", "A"), "Space != A");
+        }
+
+        private static void FormatHotkey_FormatsKeyNameAndModifiersCorrectly()
+        {
+            AssertEqual("Ctrl + Alt + Space", HotkeyService.FormatHotkey("Ctrl+Alt", "Space"), "format Ctrl+Alt+Space");
+            AssertEqual("Shift + Space", HotkeyService.FormatHotkey("Shift", "Space"), "format Shift+Space");
+            AssertEqual("Ctrl + 1", HotkeyService.FormatHotkey("Ctrl", "D1"), "format D1 -> 1");
+            AssertEqual("未设置", HotkeyService.FormatHotkey("", ""), "format empty");
+        }
+
+        private static void CheckInternalConflict_DetectsPanelConflict()
+        {
+            var settings = new AppSettings
+            {
+                PanelHotkeyModifiers = "Ctrl+Alt",
+                PanelHotkeyKey = "Space",
+                MainWindowHotkeyModifiers = "Shift",
+                MainWindowHotkeyKey = "Space"
+            };
+
+            var conflict = HotkeyService.CheckInternalConflict("Alt+Ctrl", "Space", "MainWindow", null, settings);
+            AssertTrue(conflict.HasConflict, "panel conflict detected");
+            AssertEqual(HotkeyConflictSource.Panel.ToString(), conflict.Source.ToString(), "panel conflict source");
+        }
+
+        private static void CheckInternalConflict_DetectsMainWindowConflict()
+        {
+            var settings = new AppSettings
+            {
+                PanelHotkeyModifiers = "Ctrl+Alt",
+                PanelHotkeyKey = "Space",
+                MainWindowHotkeyModifiers = "Shift",
+                MainWindowHotkeyKey = "Space"
+            };
+
+            var conflict = HotkeyService.CheckInternalConflict("Shift", "Space", "Panel", null, settings);
+            AssertTrue(conflict.HasConflict, "main window conflict detected");
+            AssertEqual(HotkeyConflictSource.MainWindow.ToString(), conflict.Source.ToString(), "main window conflict source");
+        }
+
+        private static void CheckInternalConflict_DetectsActionConflict()
+        {
+            var settings = new AppSettings
+            {
+                PanelHotkeyModifiers = "Ctrl+Alt",
+                PanelHotkeyKey = "Space",
+                MainWindowHotkeyModifiers = "Shift",
+                MainWindowHotkeyKey = "Space",
+                Actions = new System.Collections.Generic.List<ActionItem>
+                {
+                    new ActionItem { Id = "act-1", Name = "翻译", HotkeyModifiers = "Ctrl+Alt", HotkeyKey = "T" }
+                }
+            };
+
+            var conflict = HotkeyService.CheckInternalConflict("Ctrl+Alt", "T", "Panel", null, settings);
+            AssertTrue(conflict.HasConflict, "action conflict detected");
+            AssertEqual(HotkeyConflictSource.Action.ToString(), conflict.Source.ToString(), "action conflict source");
+
+            // Excluded action itself should not conflict
+            var selfCheck = HotkeyService.CheckInternalConflict("Ctrl+Alt", "T", "Action", "act-1", settings);
+            AssertFalse(selfCheck.HasConflict, "exclude self action should not conflict");
         }
 
         private static void AssertTrue(bool condition, string name)

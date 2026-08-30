@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,6 +20,14 @@ namespace AIHelper.Views
 {
     public partial class MainWindow : Window
     {
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+        private const uint GA_ROOT = 2;
+
         private AppSettings _settings;
         private readonly List<ChatMessage> _conversation = new List<ChatMessage>();
         private readonly Dictionary<int, ActionItem> _hotkeyActionMap = new Dictionary<int, ActionItem>();
@@ -27,6 +36,7 @@ namespace AIHelper.Views
         private SelectionToolbarWindow _selectionToolbar;
         private SettingsWindow _settingsWindow;
         private int _panelHotkeyId = -1;
+        private int _mainWindowHotkeyId = -1;
         private bool _loadingProviders;
         private bool _loadingModels;
 
@@ -101,14 +111,29 @@ namespace AIHelper.Views
         {
             HotkeyService.Instance.UnregisterAll();
             _hotkeyActionMap.Clear();
-            _panelHotkeyId = HotkeyService.Instance.RegisterHotkey(
-                _settings.PanelHotkeyModifiers, _settings.PanelHotkeyKey);
+            _panelHotkeyId = -1;
+            _mainWindowHotkeyId = -1;
 
-            foreach (var action in _settings.Actions.OrderBy(a => a.SortOrder))
+            if (!string.IsNullOrEmpty(_settings?.PanelHotkeyKey))
             {
-                if (string.IsNullOrWhiteSpace(action.HotkeyKey)) continue;
-                var id = HotkeyService.Instance.RegisterHotkey(action.HotkeyModifiers, action.HotkeyKey);
-                if (id > 0) _hotkeyActionMap[id] = action;
+                _panelHotkeyId = HotkeyService.Instance.RegisterHotkey(
+                    _settings.PanelHotkeyModifiers, _settings.PanelHotkeyKey);
+            }
+
+            if (!string.IsNullOrEmpty(_settings?.MainWindowHotkeyKey))
+            {
+                _mainWindowHotkeyId = HotkeyService.Instance.RegisterHotkey(
+                    _settings.MainWindowHotkeyModifiers, _settings.MainWindowHotkeyKey);
+            }
+
+            if (_settings?.Actions != null)
+            {
+                foreach (var action in _settings.Actions.OrderBy(a => a.SortOrder))
+                {
+                    if (string.IsNullOrWhiteSpace(action.HotkeyKey)) continue;
+                    var id = HotkeyService.Instance.RegisterHotkey(action.HotkeyModifiers, action.HotkeyKey);
+                    if (id > 0) _hotkeyActionMap[id] = action;
+                }
             }
         }
 
@@ -118,6 +143,12 @@ namespace AIHelper.Views
             {
                 ShowAndActivate();
                 ToggleActionPanel();
+                return;
+            }
+
+            if (id == _mainWindowHotkeyId)
+            {
+                ToggleMainWindow();
                 return;
             }
 
@@ -754,6 +785,70 @@ namespace AIHelper.Views
             _settings = SettingsService.Instance.Load();
             ApplySelectionSettings();
             ((App)Application.Current)?.UpdateTrayMenu();
+        }
+
+        /// <summary>
+        /// 循环切换主界面显示与隐藏：未处于前台激活状态时打开并激活，已处于前台激活状态时关闭（隐藏到托盘）
+        /// </summary>
+        public void ToggleMainWindow()
+        {
+            if (IsMainWindowActive())
+            {
+                if (_settingsWindow != null && _settingsWindow.IsLoaded)
+                {
+                    _settingsWindow.Close();
+                }
+                if (actionPanel != null && actionPanel.Visibility == Visibility.Visible)
+                {
+                    actionPanel.Visibility = Visibility.Collapsed;
+                }
+                this.Hide();
+            }
+            else
+            {
+                ShowAndActivate();
+            }
+        }
+
+        private bool IsMainWindowActive()
+        {
+            if (!this.IsVisible || this.WindowState == WindowState.Minimized)
+            {
+                return false;
+            }
+
+            var helper = new WindowInteropHelper(this);
+            IntPtr mainHwnd = helper.Handle;
+            if (mainHwnd == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            IntPtr foregroundHwnd = GetForegroundWindow();
+            if (foregroundHwnd == mainHwnd)
+            {
+                return true;
+            }
+
+            if (foregroundHwnd != IntPtr.Zero)
+            {
+                IntPtr rootHwnd = GetAncestor(foregroundHwnd, GA_ROOT);
+                if (rootHwnd == mainHwnd)
+                {
+                    return true;
+                }
+            }
+
+            if (_settingsWindow != null && _settingsWindow.IsLoaded)
+            {
+                var settingsHelper = new WindowInteropHelper(_settingsWindow);
+                if (settingsHelper.Handle != IntPtr.Zero && (foregroundHwnd == settingsHelper.Handle || GetAncestor(foregroundHwnd, GA_ROOT) == settingsHelper.Handle))
+                {
+                    return true;
+                }
+            }
+
+            return this.IsActive;
         }
 
         public void ShowAndActivate()

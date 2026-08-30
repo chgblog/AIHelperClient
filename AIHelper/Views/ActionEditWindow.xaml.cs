@@ -35,7 +35,7 @@ namespace AIHelper.Views
             txtSortOrder.Text = _action.SortOrder.ToString();
             _hotkeyModifiers = _action.HotkeyModifiers ?? "";
             _hotkeyKey = _action.HotkeyKey ?? "";
-            txtHotkey.Text = FormatHotkey(_hotkeyModifiers, _hotkeyKey);
+            txtHotkey.Text = HotkeyService.FormatHotkey(_hotkeyModifiers, _hotkeyKey);
             txtPrompt.Text = _action.Prompt ?? "";
         }
 
@@ -51,7 +51,7 @@ namespace AIHelper.Views
 
             _hotkeyModifiers = GetModifiersString();
             _hotkeyKey = key.ToString();
-            txtHotkey.Text = FormatHotkey(_hotkeyModifiers, _hotkeyKey);
+            txtHotkey.Text = HotkeyService.FormatHotkey(_hotkeyModifiers, _hotkeyKey);
         }
 
         private void BtnClearHotkey_Click(object sender, RoutedEventArgs e)
@@ -69,13 +69,6 @@ namespace AIHelper.Views
             if (Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift)) parts.Add("Shift");
             if (Keyboard.IsKeyDown(Key.LWin) || Keyboard.IsKeyDown(Key.RWin)) parts.Add("Win");
             return string.Join("+", parts);
-        }
-
-        private string FormatHotkey(string modifiers, string key)
-        {
-            if (string.IsNullOrEmpty(key)) return "未设置";
-            if (string.IsNullOrEmpty(modifiers)) return key;
-            return modifiers.Replace("+", " + ") + " + " + key;
         }
 
         private void BtnOk_Click(object sender, RoutedEventArgs e)

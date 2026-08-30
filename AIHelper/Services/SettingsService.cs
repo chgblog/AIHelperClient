@@ -136,6 +136,10 @@ namespace AIHelper.Services
                 settings.Actions[i].SortOrder = i + 1;
             }
 
+            if (settings.MainWindowHotkeyModifiers == null) settings.MainWindowHotkeyModifiers = "Shift";
+            if (settings.MainWindowHotkeyKey == null) settings.MainWindowHotkeyKey = "Space";
+            if (settings.PanelHotkeyModifiers == null) settings.PanelHotkeyModifiers = "Ctrl+Alt";
+            if (settings.PanelHotkeyKey == null) settings.PanelHotkeyKey = "Space";
             if (settings.WindowWidth < 560) settings.WindowWidth = 760;
             if (settings.WindowHeight < 560) settings.WindowHeight = 820;
             if (settings.SelectionToolbarAutoHideSeconds < 1) settings.SelectionToolbarAutoHideSeconds = 4;
