@@ -242,6 +242,9 @@ namespace AIHelper.Views
                 case AiProviderProtocols.Gemini:
                     txtEndpointHint.Text = "Gemini 使用 Base URL + /models/{model}:streamGenerateContent，并通过 x-goog-api-key 鉴权。建议填写 https://generativelanguage.googleapis.com/v1beta。";
                     break;
+                case AiProviderProtocols.Responses:
+                    txtEndpointHint.Text = "Responses 协议使用 Base URL + /responses 和 /models，并通过 Bearer Token 鉴权。建议填写 https://api.openai.com/v1。";
+                    break;
                 default:
                     txtEndpointHint.Text = "OpenAI 兼容协议会自动请求 Base URL + /chat/completions 和 /models，也可以填写完整端点。远程地址请使用 HTTPS。";
                     break;

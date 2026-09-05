@@ -39,6 +39,7 @@
                             <ComboBoxItem Content="OpenAI"/>
                             <ComboBoxItem Content="Anthropic"/>
                             <ComboBoxItem Content="Gemini"/>
+                            <ComboBoxItem Content="Responses"/>
                         </ComboBox>
 
                         <!-- Base URL -->

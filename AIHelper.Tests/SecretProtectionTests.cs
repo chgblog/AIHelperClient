@@ -22,6 +22,10 @@ namespace AIHelper.Tests
                 ExtractOpenAiUsage_ExtractsTokensCorrectly,
                 ExtractAnthropicUsage_ExtractsTokensCorrectly,
                 ExtractGeminiUsage_ExtractsTokensCorrectly,
+                ExtractResponsesUsage_ExtractsTokensCorrectly,
+                ExtractResponsesDelta_ExtractsDeltaCorrectly,
+                ExtractResponsesContent_ExtractsOutputMessageCorrectly,
+                Normalize_ResponsesProtocol_NormalizesCorrectly,
                 EstimateTokenCount_ProducesValidEstimates,
                 AreHotkeysEqual_SameModifiersDifferentOrder_ReturnsTrue,
                 FormatHotkey_FormatsKeyNameAndModifiersCorrectly,
@@ -178,6 +182,52 @@ namespace AIHelper.Tests
             AssertEqual("18", usage.PromptTokens?.ToString(), "Gemini prompt tokens");
             AssertEqual("22", usage.CompletionTokens?.ToString(), "Gemini completion tokens");
             AssertEqual("40", usage.TotalTokens?.ToString(), "Gemini total tokens");
+        }
+
+        private static void ExtractResponsesUsage_ExtractsTokensCorrectly()
+        {
+            // Test response.completed event format
+            const string completedEventJson = "{\"type\":\"response.completed\",\"response\":{\"id\":\"resp-1\",\"usage\":{\"input_tokens\":14,\"output_tokens\":26,\"total_tokens\":40}}}";
+            var usage1 = new AiClientService.UsageAccumulator();
+            AiClientService.ExtractResponsesUsage(completedEventJson, usage1);
+            AssertEqual("14", usage1.PromptTokens?.ToString(), "Responses completed input tokens");
+            AssertEqual("26", usage1.CompletionTokens?.ToString(), "Responses completed output tokens");
+            AssertEqual("40", usage1.TotalTokens?.ToString(), "Responses completed total tokens");
+
+            // Test non-streaming direct usage format with prompt_tokens/completion_tokens fallback
+            const string directUsageJson = "{\"id\":\"resp-2\",\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":20,\"total_tokens\":30}}";
+            var usage2 = new AiClientService.UsageAccumulator();
+            AiClientService.ExtractResponsesUsage(directUsageJson, usage2);
+            AssertEqual("10", usage2.PromptTokens?.ToString(), "Responses direct prompt tokens");
+            AssertEqual("20", usage2.CompletionTokens?.ToString(), "Responses direct completion tokens");
+            AssertEqual("30", usage2.TotalTokens?.ToString(), "Responses direct total tokens");
+        }
+
+        private static void ExtractResponsesDelta_ExtractsDeltaCorrectly()
+        {
+            const string textDelta = "{\"type\":\"response.output_text.delta\",\"delta\":\"Hello\",\"item_id\":\"msg_1\"}";
+            AssertEqual("Hello", AiClientService.ExtractResponsesDelta(textDelta), "output_text delta");
+
+            const string reasoningDelta = "{\"type\":\"response.reasoning_text.delta\",\"delta\":\"Thinking...\",\"item_id\":\"rs_1\"}";
+            AssertEqual("Thinking...", AiClientService.ExtractResponsesDelta(reasoningDelta), "reasoning_text delta");
+
+            const string legacyDelta = "{\"type\":\"response.text.delta\",\"delta\":\"World\"}";
+            AssertEqual("World", AiClientService.ExtractResponsesDelta(legacyDelta), "text delta");
+        }
+
+        private static void ExtractResponsesContent_ExtractsOutputMessageCorrectly()
+        {
+            const string json = "{\"id\":\"resp-1\",\"output\":[{\"type\":\"reasoning\",\"content\":[]},{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Response from model.\"}]}]}";
+            AssertEqual("Response from model.", AiClientService.ExtractResponsesContent(json), "extracted output message text");
+        }
+
+        private static void Normalize_ResponsesProtocol_NormalizesCorrectly()
+        {
+            AssertEqual(AiProviderProtocols.Responses, AiProviderProtocols.Normalize("Responses"), "normalize Responses");
+            AssertEqual(AiProviderProtocols.Responses, AiProviderProtocols.Normalize("responses"), "normalize lowercase responses");
+            AssertEqual(AiProviderProtocols.Responses, AiProviderProtocols.Normalize("OpenAI Responses"), "normalize OpenAI Responses");
+            AssertEqual(AiProviderProtocols.Responses, AiProviderProtocols.Normalize("OpenAI-Responses"), "normalize OpenAI-Responses");
+            AssertEqual("https://api.openai.com/v1", AiProviderProtocols.GetDefaultBaseUrl(AiProviderProtocols.Responses), "Responses default BaseUrl");
         }
 
         private static void EstimateTokenCount_ProducesValidEstimates()

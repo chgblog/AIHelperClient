@@ -97,6 +97,8 @@ namespace AIHelper.Services
                     return StreamAnthropicCompletionAsync(provider, messages, onDelta, cancellationToken);
                 case AiProviderProtocols.Gemini:
                     return StreamGeminiCompletionAsync(provider, messages, onDelta, cancellationToken);
+                case AiProviderProtocols.Responses:
+                    return StreamResponsesCompletionAsync(provider, messages, onDelta, cancellationToken);
                 default:
                     return StreamOpenAiCompletionAsync(provider, messages, onDelta, cancellationToken);
             }
@@ -111,6 +113,8 @@ namespace AIHelper.Services
                     return await GetAnthropicModelsAsync(provider, cancellationToken).ConfigureAwait(false);
                 case AiProviderProtocols.Gemini:
                     return await GetGeminiModelsAsync(provider, cancellationToken).ConfigureAwait(false);
+                case AiProviderProtocols.Responses:
+                    return await GetResponsesModelsAsync(provider, cancellationToken).ConfigureAwait(false);
                 default:
                     return await GetOpenAiModelsAsync(provider, cancellationToken).ConfigureAwait(false);
             }
@@ -205,9 +209,53 @@ namespace AIHelper.Services
             }
         }
 
+        private async Task<AiCompletionResult> StreamResponsesCompletionAsync(
+            AiProvider provider,
+            IEnumerable<ChatMessage> messages,
+            Action<string> onDelta,
+            CancellationToken cancellationToken)
+        {
+            ValidateProvider(provider, true);
+            var messageList = messages?.ToList() ?? new List<ChatMessage>();
+            var system = string.Join("\n\n", messageList
+                .Where(message => string.Equals(message.Role, "system", StringComparison.OrdinalIgnoreCase))
+                .Select(message => message.Content));
+            var inputList = messageList
+                .Where(message => !string.Equals(message.Role, "system", StringComparison.OrdinalIgnoreCase))
+                .Select(message => new
+                {
+                    role = string.Equals(message.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? "assistant" : "user",
+                    content = message.Content ?? ""
+                }).ToArray();
+
+            var payload = new Dictionary<string, object>
+            {
+                ["model"] = provider.Model.Trim(),
+                ["input"] = inputList,
+                ["stream"] = true
+            };
+            if (!string.IsNullOrWhiteSpace(system))
+            {
+                payload["instructions"] = system;
+            }
+
+            using (var request = CreatePostRequest(provider, ResolveResponsesEndpoint(provider.BaseUrl), payload))
+            using (var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
+            {
+                await EnsureSuccessAsync(response).ConfigureAwait(false);
+                return await ReadStreamingResponseAsync(response, onDelta, ExtractResponsesDelta, ExtractResponsesContent, ExtractResponsesUsage, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         private async Task<List<AiModel>> GetOpenAiModelsAsync(AiProvider provider, CancellationToken cancellationToken)
         {
             var root = await GetJsonAsync(provider, ResolveOpenAiModelsEndpoint(provider.BaseUrl), cancellationToken).ConfigureAwait(false);
+            return ParseModels(root["data"] as JArray, provider.Protocol, "id", "id");
+        }
+
+        private async Task<List<AiModel>> GetResponsesModelsAsync(AiProvider provider, CancellationToken cancellationToken)
+        {
+            var root = await GetJsonAsync(provider, ResolveResponsesModelsEndpoint(provider.BaseUrl), cancellationToken).ConfigureAwait(false);
             return ParseModels(root["data"] as JArray, provider.Protocol, "id", "id");
         }
 
@@ -327,7 +375,14 @@ namespace AIHelper.Services
             if (requireModel && string.IsNullOrWhiteSpace(provider.Model)) throw new InvalidOperationException("提供商模型不能为空。");
         }
 
-        private static string ResolveOpenAiChatEndpoint(string baseUrl) => ResolveResourceEndpoint(baseUrl, "/chat/completions");
+        private static string ResolveOpenAiChatEndpoint(string baseUrl)
+        {
+            var value = TrimBaseUrl(baseUrl);
+            if (value.EndsWith("/responses", StringComparison.OrdinalIgnoreCase))
+                value = value.Substring(0, value.Length - "/responses".Length);
+            if (value.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase)) return value;
+            return value + "/chat/completions";
+        }
 
         private static string ResolveOpenAiModelsEndpoint(string baseUrl)
         {
@@ -335,6 +390,28 @@ namespace AIHelper.Services
             if (value.EndsWith("/models", StringComparison.OrdinalIgnoreCase)) return value;
             if (value.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
                 value = value.Substring(0, value.Length - "/chat/completions".Length);
+            if (value.EndsWith("/responses", StringComparison.OrdinalIgnoreCase))
+                value = value.Substring(0, value.Length - "/responses".Length);
+            return value + "/models";
+        }
+
+        private static string ResolveResponsesEndpoint(string baseUrl)
+        {
+            var value = TrimBaseUrl(baseUrl);
+            if (value.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+                value = value.Substring(0, value.Length - "/chat/completions".Length);
+            if (value.EndsWith("/responses", StringComparison.OrdinalIgnoreCase)) return value;
+            return value + "/responses";
+        }
+
+        private static string ResolveResponsesModelsEndpoint(string baseUrl)
+        {
+            var value = TrimBaseUrl(baseUrl);
+            if (value.EndsWith("/models", StringComparison.OrdinalIgnoreCase)) return value;
+            if (value.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+                value = value.Substring(0, value.Length - "/chat/completions".Length);
+            if (value.EndsWith("/responses", StringComparison.OrdinalIgnoreCase))
+                value = value.Substring(0, value.Length - "/responses".Length);
             return value + "/models";
         }
 
@@ -571,6 +648,26 @@ namespace AIHelper.Services
             catch { }
         }
 
+        public static void ExtractResponsesUsage(string json, UsageAccumulator usage)
+        {
+            try
+            {
+                var root = JObject.Parse(json);
+                var u = (root.SelectToken("response.usage") ?? root["usage"]) as JObject;
+                if (u != null)
+                {
+                    var pt = u.Value<int?>("input_tokens") ?? u.Value<int?>("prompt_tokens");
+                    var ct = u.Value<int?>("output_tokens") ?? u.Value<int?>("completion_tokens");
+                    var tt = u.Value<int?>("total_tokens");
+                    if (pt.HasValue) usage.PromptTokens = pt.Value;
+                    if (ct.HasValue) usage.CompletionTokens = ct.Value;
+                    if (tt.HasValue) usage.TotalTokens = tt.Value;
+                    else if (pt.HasValue && ct.HasValue) usage.TotalTokens = pt.Value + ct.Value;
+                }
+            }
+            catch { }
+        }
+
         public static int EstimateTokenCount(string text)
         {
             if (string.IsNullOrEmpty(text)) return 0;
@@ -677,6 +774,82 @@ namespace AIHelper.Services
             {
                 var root = JObject.Parse(json);
                 return (string)root.SelectToken("candidates[0].content.parts[0].text") ?? "";
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        public static string ExtractResponsesDelta(string json)
+        {
+            try
+            {
+                var root = JObject.Parse(json);
+                var type = (string)root["type"];
+                if (type == "response.output_text.delta" ||
+                    type == "response.text.delta" ||
+                    type == "response.reasoning_text.delta")
+                {
+                    return (string)root["delta"] ?? "";
+                }
+                var deltaToken = root["delta"];
+                if (deltaToken != null)
+                {
+                    if (deltaToken.Type == JTokenType.String) return (string)deltaToken;
+                    if (deltaToken.Type == JTokenType.Object)
+                    {
+                        return (string)deltaToken.SelectToken("content")
+                            ?? (string)deltaToken.SelectToken("text")
+                            ?? "";
+                    }
+                }
+                return (string)root.SelectToken("choices[0].delta.content")
+                    ?? (string)root.SelectToken("choices[0].delta.reasoning_content")
+                    ?? "";
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        public static string ExtractResponsesContent(string json)
+        {
+            try
+            {
+                var root = JObject.Parse(json);
+                var outputArray = root["output"] as JArray;
+                if (outputArray != null)
+                {
+                    var sb = new StringBuilder();
+                    foreach (var item in outputArray.OfType<JObject>())
+                    {
+                        var itemType = (string)item["type"];
+                        if (itemType == "message" || itemType == null)
+                        {
+                            var content = item["content"];
+                            if (content is JArray contentArray)
+                            {
+                                foreach (var part in contentArray.OfType<JObject>())
+                                {
+                                    var text = (string)part["text"] ?? (string)part["output_text"];
+                                    if (!string.IsNullOrEmpty(text)) sb.Append(text);
+                                }
+                            }
+                            else if (content != null && content.Type == JTokenType.String)
+                            {
+                                sb.Append((string)content);
+                            }
+                        }
+                    }
+                    if (sb.Length > 0) return sb.ToString();
+                }
+
+                return (string)root.SelectToken("output_text")
+                    ?? (string)root.SelectToken("choices[0].message.content")
+                    ?? (string)root.SelectToken("choices[0].text")
+                    ?? "";
             }
             catch
             {
