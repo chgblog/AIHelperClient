@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
 using System.Security.Cryptography;
 using AIHelper.Models;
 using AIHelper.Services;
@@ -31,7 +34,12 @@ namespace AIHelper.Tests
                 FormatHotkey_FormatsKeyNameAndModifiersCorrectly,
                 CheckInternalConflict_DetectsPanelConflict,
                 CheckInternalConflict_DetectsMainWindowConflict,
-                CheckInternalConflict_DetectsActionConflict
+                CheckInternalConflict_DetectsActionConflict,
+                ParseHeaders_ValidLinesAndJson_ParsesCorrectly,
+                ParseHeaders_InvalidFormat_ReturnsError,
+                FormatHeaders_NormalDictionary_FormatsCorrectly,
+                ApplyHeaders_CustomHeaders_OverridesAndAddsSuccessfully,
+                ProviderJsonRoundTripsCustomHeaders
             };
             var failures = 0;
             foreach (var test in tests)
@@ -306,6 +314,105 @@ namespace AIHelper.Tests
             // Excluded action itself should not conflict
             var selfCheck = HotkeyService.CheckInternalConflict("Ctrl+Alt", "T", "Action", "act-1", settings);
             AssertFalse(selfCheck.HasConflict, "exclude self action should not conflict");
+        }
+
+        private static void ParseHeaders_ValidLinesAndJson_ParsesCorrectly()
+        {
+            var multiline = "# Comment\r\nHTTP-Referer: https://example.com\r\n// Another comment\r\nX-Title: AIHelper App\r\nAuthorization: CustomToken 123:456";
+            var headers = AiProvider.ParseHeaders(multiline, out var error);
+            AssertTrue(error == null, "multiline error is null");
+            AssertEqual("3", headers.Count.ToString(), "headers count");
+            AssertEqual("https://example.com", headers["http-referer"], "case-insensitive HTTP-Referer");
+            AssertEqual("AIHelper App", headers["X-Title"], "X-Title");
+            AssertEqual("CustomToken 123:456", headers["Authorization"], "Authorization preserves colon in value");
+
+            var json = "{\"X-Custom-1\": \"Val1\", \"X-Custom-2\": \"Val2\"}";
+            var jsonHeaders = AiProvider.ParseHeaders(json, out var jsonError);
+            AssertTrue(jsonError == null, "json error is null");
+            AssertEqual("2", jsonHeaders.Count.ToString(), "json headers count");
+            AssertEqual("Val1", jsonHeaders["X-Custom-1"], "X-Custom-1");
+            AssertEqual("Val2", jsonHeaders["X-Custom-2"], "X-Custom-2");
+
+            var empty = AiProvider.ParseHeaders("   \r\n   ", out var emptyError);
+            AssertTrue(emptyError == null, "empty error is null");
+            AssertEqual("0", empty.Count.ToString(), "empty count");
+        }
+
+        private static void ParseHeaders_InvalidFormat_ReturnsError()
+        {
+            AiProvider.ParseHeaders("NoColonLine", out var err1);
+            AssertTrue(!string.IsNullOrEmpty(err1), "missing colon error");
+
+            AiProvider.ParseHeaders(": value", out var err2);
+            AssertTrue(!string.IsNullOrEmpty(err2), "empty key error");
+
+            AiProvider.ParseHeaders("Invalid Header: value", out var err3);
+            AssertTrue(!string.IsNullOrEmpty(err3), "invalid character in header key error");
+
+            AiProvider.ParseHeaders("{ invalid json: ", out var err4);
+            AssertTrue(!string.IsNullOrEmpty(err4), "invalid json error");
+        }
+
+        private static void FormatHeaders_NormalDictionary_FormatsCorrectly()
+        {
+            var dict = new Dictionary<string, string>
+            {
+                { "Header-A", "ValA" },
+                { "Header-B", "ValB" }
+            };
+            var formatted = AiProvider.FormatHeaders(dict);
+            AssertTrue(formatted.Contains("Header-A: ValA"), "formatted Header-A");
+            AssertTrue(formatted.Contains("Header-B: ValB"), "formatted Header-B");
+
+            AssertEqual("", AiProvider.FormatHeaders(null), "format null returns empty");
+            AssertEqual("", AiProvider.FormatHeaders(new Dictionary<string, string>()), "format empty returns empty");
+        }
+
+        private static void ApplyHeaders_CustomHeaders_OverridesAndAddsSuccessfully()
+        {
+            var provider = new AiProvider
+            {
+                Protocol = AiProviderProtocols.OpenAi,
+                ApiKey = "original-api-key",
+                CustomHeaders = new Dictionary<string, string>
+                {
+                    { "User-Agent", "CustomAgent/2.0" },
+                    { "HTTP-Referer", "https://example.com" },
+                    { "Authorization", "Bearer custom-token" }
+                }
+            };
+
+            using (var request = new HttpRequestMessage(HttpMethod.Get, "https://api.openai.com/v1/models"))
+            {
+                AiClientService.ApplyHeaders(request, provider);
+
+                AssertEqual("CustomAgent/2.0", request.Headers.UserAgent.ToString(), "overridden User-Agent");
+                AssertEqual("https://example.com", request.Headers.GetValues("HTTP-Referer").First(), "custom HTTP-Referer");
+                AssertEqual("Bearer custom-token", request.Headers.Authorization.ToString(), "overridden Authorization");
+            }
+        }
+
+        private static void ProviderJsonRoundTripsCustomHeaders()
+        {
+            var provider = new AiProvider
+            {
+                Name = "TestProvider",
+                CustomHeaders = new Dictionary<string, string>
+                {
+                    { "X-Custom-Header", "CustomVal" }
+                }
+            };
+
+            var json = JsonConvert.SerializeObject(provider);
+            var restored = JsonConvert.DeserializeObject<AiProvider>(json);
+
+            AssertTrue(restored.CustomHeaders != null, "restored CustomHeaders not null");
+            AssertEqual("CustomVal", restored.CustomHeaders["x-custom-header"], "case-insensitive custom header value");
+
+            var oldJson = "{\"Name\":\"OldProvider\"}";
+            var restoredOld = JsonConvert.DeserializeObject<AiProvider>(oldJson);
+            AssertTrue(restoredOld.CustomHeaders != null, "legacy json CustomHeaders not null");
+            AssertEqual("0", restoredOld.CustomHeaders.Count.ToString(), "legacy json CustomHeaders empty");
         }
 
         private static void AssertTrue(bool condition, string name)

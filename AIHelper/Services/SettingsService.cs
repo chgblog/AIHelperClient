@@ -86,6 +86,10 @@ namespace AIHelper.Services
                 {
                     provider.BaseUrl = AiProviderProtocols.GetDefaultBaseUrl(provider.Protocol);
                 }
+                if (provider.CustomHeaders == null)
+                {
+                    provider.CustomHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                }
 
                 var normalizedModels = new List<AiModel>();
                 if (provider.Models != null)

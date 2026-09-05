@@ -29,6 +29,7 @@ namespace AIHelper.Views
             txtName.Text = provider.Name ?? "";
             txtBaseUrl.Text = provider.BaseUrl ?? AiProviderProtocols.GetDefaultBaseUrl(_lastProtocol);
             txtApiKey.Password = provider.ApiKey ?? "";
+            txtCustomHeaders.Text = AiProvider.FormatHeaders(provider.CustomHeaders);
             cmbProtocol.SelectedValue = _lastProtocol;
 
             foreach (var model in provider.Models ?? new List<AiModel>())
@@ -45,11 +46,12 @@ namespace AIHelper.Views
             _initializing = false;
         }
 
-        private AiProvider ReadForm()
+        private AiProvider ReadForm(out string headerError)
         {
             var protocol = cmbProtocol.SelectedValue as string;
             if (string.IsNullOrWhiteSpace(protocol)) protocol = _provider.Protocol;
             var selectedModel = cmbActiveModel.SelectedItem as AiModel;
+            var headers = AiProvider.ParseHeaders(txtCustomHeaders.Text, out headerError);
             return new AiProvider
             {
                 Id = _provider.Id,
@@ -59,6 +61,7 @@ namespace AIHelper.Views
                 ApiKey = txtApiKey.Password?.Trim(),
                 Model = selectedModel?.Id ?? _configuredModels.FirstOrDefault()?.Id,
                 Models = _configuredModels.Select(model => model.Clone()).ToList(),
+                CustomHeaders = headers,
                 IsActive = _provider.IsActive
             };
         }
@@ -82,7 +85,12 @@ namespace AIHelper.Views
         private async void BtnFetchModels_Click(object sender, RoutedEventArgs e)
         {
             if (_modelsCts != null) return;
-            var candidate = ReadForm();
+            var candidate = ReadForm(out var headerError);
+            if (!string.IsNullOrEmpty(headerError))
+            {
+                ShowTestResult(headerError, false);
+                return;
+            }
             var error = Validate(candidate, false);
             if (error != null)
             {
@@ -132,7 +140,12 @@ namespace AIHelper.Views
         private async void BtnTest_Click(object sender, RoutedEventArgs e)
         {
             if (_modelsCts != null) return;
-            var candidate = ReadForm();
+            var candidate = ReadForm(out var headerError);
+            if (!string.IsNullOrEmpty(headerError))
+            {
+                ShowTestResult(headerError, false);
+                return;
+            }
             var error = Validate(candidate, false);
             if (error != null)
             {
@@ -281,7 +294,12 @@ namespace AIHelper.Views
 
         private void BtnSave_Click(object sender, RoutedEventArgs e)
         {
-            var candidate = ReadForm();
+            var candidate = ReadForm(out var headerError);
+            if (!string.IsNullOrEmpty(headerError))
+            {
+                MessageBox.Show(headerError, "提供商", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             var error = Validate(candidate, true);
             if (error != null)
             {
@@ -293,6 +311,7 @@ namespace AIHelper.Views
             _provider.Protocol = candidate.Protocol;
             _provider.BaseUrl = candidate.BaseUrl;
             _provider.ApiKey = candidate.ApiKey;
+            _provider.CustomHeaders = candidate.CustomHeaders;
             _provider.Models = candidate.Models;
             _provider.Model = candidate.Model;
             DialogResult = true;

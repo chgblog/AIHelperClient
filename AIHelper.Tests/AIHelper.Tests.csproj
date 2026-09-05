@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="System.Net.Http" />
     <ProjectReference Include="..\AIHelper\AIHelper.csproj" />
   </ItemGroup>
 </Project>

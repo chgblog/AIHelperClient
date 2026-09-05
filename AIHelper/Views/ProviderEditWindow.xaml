@@ -22,6 +22,7 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="90"/>
@@ -50,8 +51,24 @@
                         <TextBlock Grid.Row="3" Text="API Key" VerticalAlignment="Center" Margin="0,0,10,12" Foreground="{StaticResource AppForeground}"/>
                         <PasswordBox x:Name="txtApiKey" Grid.Row="3" Grid.Column="1" Margin="0,0,0,12"/>
 
+                        <!-- 自定义请求头 -->
+                        <TextBlock Grid.Row="4" Text="自定义请求头" VerticalAlignment="Top" Margin="0,4,10,12" Foreground="{StaticResource AppForeground}"/>
+                        <Grid Grid.Row="4" Grid.Column="1" Margin="0,0,0,12">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBox x:Name="txtCustomHeaders" AcceptsReturn="True" Height="72"
+                                     TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                     FontFamily="Consolas, Cascadia Code, Microsoft YaHei UI, monospace"
+                                     FontSize="12" Padding="8,6"
+                                     ToolTip="可选。每行一个请求头，例如：&#x0a;HTTP-Referer: https://my-site.com&#x0a;X-Title: AIHelper"/>
+                            <TextBlock Grid.Row="1" Margin="2,5,0,0" Foreground="{StaticResource MutedForeground}" FontSize="11.5"
+                                       Text="可选。每行一个请求头，格式如 Header-Name: Header-Value（亦支持 JSON 格式）。"/>
+                        </Grid>
+
                         <!-- 协议说明提示 -->
-                        <TextBlock x:Name="txtEndpointHint" Grid.Row="4" Grid.Column="1"
+                        <TextBlock x:Name="txtEndpointHint" Grid.Row="5" Grid.Column="1"
                                    Foreground="{StaticResource MutedForeground}" FontSize="12" TextWrapping="Wrap"/>
                     </Grid>
                 </Border>

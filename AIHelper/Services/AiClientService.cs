@@ -335,14 +335,16 @@ namespace AIHelper.Services
             {
                 Content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json")
             };
-            ApplyHeaders(request, provider);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            ApplyHeaders(request, provider);
             return request;
         }
 
-        private static void ApplyHeaders(HttpRequestMessage request, AiProvider provider)
+        public static void ApplyHeaders(HttpRequestMessage request, AiProvider provider)
         {
+            if (request == null || provider == null) return;
+
             var apiKey = provider.ApiKey?.Trim();
             switch (AiProviderProtocols.Normalize(provider.Protocol))
             {
@@ -358,6 +360,24 @@ namespace AIHelper.Services
                     break;
             }
             request.Headers.UserAgent.ParseAdd("AIHelper-Client/1.0");
+
+            if (provider.CustomHeaders != null)
+            {
+                foreach (var kv in provider.CustomHeaders)
+                {
+                    if (string.IsNullOrWhiteSpace(kv.Key)) continue;
+                    var key = kv.Key.Trim();
+                    var val = kv.Value ?? "";
+
+                    request.Headers.Remove(key);
+                    request.Content?.Headers.Remove(key);
+
+                    if (!request.Headers.TryAddWithoutValidation(key, val))
+                    {
+                        request.Content?.Headers.TryAddWithoutValidation(key, val);
+                    }
+                }
+            }
         }
 
         private static void ValidateProvider(AiProvider provider, bool requireModel)
